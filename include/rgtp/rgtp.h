@@ -323,13 +323,6 @@ const char*   rgtp_strerror(rgtp_error_t err);
  */
 rgtp_error_t  rgtp_set_allocator(const rgtp_allocator_t* alloc);
 
-/**
- * @brief Check if the library is currently initialized.
- *
- * @return Non-zero if initialized, zero otherwise.
- */
-int           rgtp_is_initialized(void);
-
 /* ═══════════════════════════════════════════════════════════════════════════
  * Socket management
  * ═══════════════════════════════════════════════════════════════════════════ */
@@ -347,17 +340,31 @@ int           rgtp_is_initialized(void);
 rgtp_error_t  rgtp_socket_create(const rgtp_config_t* cfg,
                                   rgtp_socket_t** out);
 
+/**
+ * @brief Query the local UDP port bound by a socket (in host byte order).
+ *
+ * @param sock      Socket handle created by rgtp_socket_create().
+ * @param out_port  Receives the bound port number.
+ * @return RGTP_OK, RGTP_ERR_INVALID_ARG, or RGTP_ERR_SOCKET.
+ */
+rgtp_error_t  rgtp_socket_get_port(const rgtp_socket_t* sock,
+                                    uint16_t*            out_port);
+
 /** @brief Destroy a socket and release all associated resources. */
 void          rgtp_socket_destroy(rgtp_socket_t* sock);
+
+/**
+ * @brief Create a socket that uses native CCSDS Space Packets on a device
+ *        (e.g., "/dev/spw0", "/dev/ttyS0").
+ *
+ * The address parameters in pull/expose functions are ignored for CCSDS sockets.
+ */
+rgtp_socket_t* rgtp_socket_create_ccsds(const char*          device,
+                                        const rgtp_config_t* cfg);
 
 /* ═══════════════════════════════════════════════════════════════════════════
  * Exposer API
  * ═══════════════════════════════════════════════════════════════════════════ */
-/* Create a socket that uses native CCSDS Space Packets on the given
- * device (e.g., "/dev/spw0", "/dev/ttyS0").
- * The address parameters in pull/expose functions are ignored. */
-rgtp_socket_t *rgtp_socket_create_ccsds(const char *device,
-                                        const rgtp_config_t *cfg);
 
 /**
  * @brief Pre-encrypt data and create an immutable Exposure.
@@ -563,12 +570,6 @@ rgtp_error_t rgtp_update_link_parameters(rgtp_surface_t* surface,
 rgtp_error_t rgtp_enable_store_forward(rgtp_surface_t* surface,
                                        uint64_t max_storage_bytes,
                                        uint32_t max_storage_time_s);
-
-typedef struct rgtp_contact_window {
-    uint64_t start_time;
-    uint64_t end_time;
-    char ground_station[32];
-} rgtp_contact_window_t;
 
 /**
  * @brief Get available contact windows for a spacecraft.
