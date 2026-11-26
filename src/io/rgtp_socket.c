@@ -263,6 +263,9 @@ rgtp_error_t rgtp_socket_create(const rgtp_config_t *cfg,
 void rgtp_socket_destroy(rgtp_socket_t *sock)
 {
     if (!sock) return;
+    if (sock->transport_destroy) {
+        sock->transport_destroy(sock);
+    }
     if (sock->fd != INVALID_SOCKET_FD) {
         CLOSE_SOCKET(sock->fd);
         sock->fd = INVALID_SOCKET_FD;

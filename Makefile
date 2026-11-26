@@ -33,25 +33,63 @@ IS_WINDOWS = 0
 endif
 
 # Compiler flags
-CFLAGS_BASE = -std=c99 -Wall -Wextra -Wpedantic -Wformat=2 -Wstrict-prototypes
+CFLAGS_BASE = -std=c17 -Wall -Wextra -Wpedantic -Wformat=2 -Wstrict-prototypes -DRGTP_ENABLE_FEC=1 -DRGTP_ENABLE_SATELLITE=1 -DRGTP_CRYPTO_BACKEND_LIBSODIUM=1
 CFLAGS_DEBUG = $(CFLAGS_BASE) -g -O0 -DDEBUG $(CFLAGS_WINDOWS)
-CFLAGS_RELEASE = $(CFLAGS_BASE) -O3 -DNDEBUG -march=native -flto $(CFLAGS_WINDOWS)
+CFLAGS_RELEASE = $(CFLAGS_BASE) -O3 -DNDEBUG $(CFLAGS_WINDOWS)
 CFLAGS_PROFILE = $(CFLAGS_RELEASE) -pg -fprofile-arcs -ftest-coverage $(CFLAGS_WINDOWS)
 
 # Include paths
-INCLUDES = -I$(INCLUDE_DIR)
+INCLUDES = -I$(INCLUDE_DIR) -I$(SRC_DIR)
 
 # Library flags
 LDFLAGS = -L$(LIB_DIR)
 ifeq ($(IS_WINDOWS), 1)
-LIBS = rgtp.lib ws2_32.lib iphlpapi.lib
+LIBS = rgtp.lib ws2_32.lib iphlpapi.lib sodium.lib
 LDFLAGS += $(LDFLAGS_WINDOWS)
 else
-LIBS = -lrgtp -lpthread -lm
+LIBS = -lrgtp -lsodium -lpthread -lm
 endif
 
 # Source files
-CORE_SOURCES = $(SRC_DIR)/core/rgtp_core.c
+CORE_SOURCES = \
+	$(SRC_DIR)/core/rgtp_alloc.c \
+	$(SRC_DIR)/core/rgtp_core.c \
+	$(SRC_DIR)/core/rgtp_error.c \
+	$(SRC_DIR)/core/rgtp_init.c \
+	$(SRC_DIR)/crypto/rgtp_crypto.c \
+	$(SRC_DIR)/crypto/rgtp_csprng.c \
+	$(SRC_DIR)/crypto/rgtp_zeroize.c \
+	$(SRC_DIR)/fec/rgtp_gf256.c \
+	$(SRC_DIR)/fec/rgtp_rs_encode.c \
+	$(SRC_DIR)/fec/rgtp_rs_decode.c \
+	$(SRC_DIR)/fec/rgtp_rs_simd.c \
+	$(SRC_DIR)/merkle/rgtp_merkle.c \
+	$(SRC_DIR)/merkle/rgtp_merkle_hash.c \
+	$(SRC_DIR)/io/rgtp_socket.c \
+	$(SRC_DIR)/io/rgtp_sendmmsg.c \
+	$(SRC_DIR)/io/rgtp_raweth.c \
+	$(SRC_DIR)/io/rgtp_iocp.c \
+	$(SRC_DIR)/io/rgtp_iouring.c \
+	$(SRC_DIR)/io/ccsds_aos.c \
+	$(SRC_DIR)/io/ccsds_cfdp.c \
+	$(SRC_DIR)/io/ccsds_tm_tc.c \
+	$(SRC_DIR)/observability/rgtp_log.c \
+	$(SRC_DIR)/observability/rgtp_metrics.c \
+	$(SRC_DIR)/observability/rgtp_otel.c \
+	$(SRC_DIR)/satellite/rgtp_satellite.c \
+	$(SRC_DIR)/satellite/rgtp_satellite_api.c \
+	$(SRC_DIR)/transport/rgtp_surface.c \
+	$(SRC_DIR)/transport/rgtp_exposer.c \
+	$(SRC_DIR)/transport/rgtp_puller.c \
+	$(SRC_DIR)/transport/rgtp_flow.c \
+	$(SRC_DIR)/transport/rgtp_replay.c \
+	$(SRC_DIR)/transport/rgtp_ratelimit.c \
+	$(SRC_DIR)/transport/rgtp_priority.c \
+	$(SRC_DIR)/transport/rgtp_nat.c \
+	$(SRC_DIR)/transport/rgtp_streaming.c \
+	$(SRC_DIR)/transport/rgtp_embedded.c \
+	$(SRC_DIR)/wire/rgtp_packet.c \
+	$(SRC_DIR)/wire/rgtp_parser.c
 CORE_OBJECTS = $(CORE_SOURCES:$(SRC_DIR)/%.c=$(BUILD_DIR)/%.o)
 
 # Library targets
@@ -68,7 +106,7 @@ endif
 EXAMPLES = $(patsubst $(EXAMPLE_DIR)/c/%.c,$(BIN_DIR)/%,$(wildcard $(EXAMPLE_DIR)/c/*.c))
 
 # Test targets  
-TESTS = $(patsubst $(TEST_DIR)/%.c,$(BIN_DIR)/test_%,$(wildcard $(TEST_DIR)/*.c))
+TESTS = $(patsubst $(TEST_DIR)/unit/%.c,$(BIN_DIR)/%,$(wildcard $(TEST_DIR)/unit/*.c))
 
 # Default build type
 BUILD_TYPE ?= release
@@ -92,15 +130,16 @@ directories:
 	@mkdir -p $(BUILD_DIR)/core $(LIB_DIR) $(BIN_DIR)
 
 # Static library
+ifeq ($(IS_WINDOWS), 1)
 $(STATIC_LIB): $(CORE_OBJECTS)
 	@echo "Creating static library: $@"
-	@echo $(IS_WINDOWS)
-	ifeq ($(IS_WINDOWS), 1)
-		@$(AR) /OUT:$@ $^
-	else
-		@$(AR) rcs $@ $^
-		@$(RANLIB) $@
-	endif
+	@$(AR) /OUT:$@ $^
+else
+$(STATIC_LIB): $(CORE_OBJECTS)
+	@echo "Creating static library: $@"
+	@$(AR) rcs $@ $^
+	@$(RANLIB) $@
+endif
 
 # Shared library
 $(SHARED_LIB): $(CORE_OBJECTS)
@@ -116,17 +155,11 @@ $(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
 
 # Examples
 .PHONY: examples
-examples: $(EXAMPLES) go-examples node-bindings
+examples: $(EXAMPLES) node-bindings
 
 $(BIN_DIR)/%: $(EXAMPLE_DIR)/c/%.c $(STATIC_LIB)
 	@echo "Building example: $@"
 	@$(CC) $(CFLAGS) $(INCLUDES) $< -o $@ $(LDFLAGS) $(LIBS)
-
-# Go examples
-.PHONY: go-examples
-go-examples: $(STATIC_LIB)
-	@echo "Building Go examples..."
-	@cd examples/go && go build -o ../../$(BIN_DIR)/rgtp_go_example simple_transfer.go
 
 # Node.js bindings
 .PHONY: node-bindings
@@ -143,7 +176,7 @@ test: $(TESTS)
 		$$test || exit 1; \
 	done
 
-$(BIN_DIR)/test_%: $(TEST_DIR)/%.c $(STATIC_LIB)
+$(BIN_DIR)/test_%: $(TEST_DIR)/unit/test_%.c $(STATIC_LIB)
 	@echo "Building test: $@"
 	@$(CC) $(CFLAGS) $(INCLUDES) $< -o $@ $(LDFLAGS) $(LIBS)
 
@@ -227,8 +260,7 @@ cross-arm:
 .PHONY: analyze
 analyze:
 	@echo "Running static analysis..."
-	@cppcheck --enable=all --std=c99 $(SRC_DIR) $(INCLUDE_DIR) 2>/dev/null || echo "cppcheck not found"
-	@clang-static-analyzer $(SRC_DIR)/*.c 2>/dev/null || echo "clang static analyzer not found"
+	@cppcheck --enable=all --std=c17 $(SRC_DIR) $(INCLUDE_DIR) 2>/dev/null || echo "cppcheck not found"
 
 # Code formatting
 .PHONY: format

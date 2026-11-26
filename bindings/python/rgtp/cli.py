@@ -89,14 +89,21 @@ def cmd_expose(argv: Optional[list[str]] = None) -> int:
 
     signal.signal(signal.SIGINT, _sigint)
 
+    cfg = {
+        "port": args.port,
+        "fec_enabled": bool(args.fec),
+        "chunk_size": args.chunk_size,
+        "merkle_proofs": bool(args.merkle_proofs),
+    }
+
     try:
-        sock = rgtp.Socket()
+        sock = rgtp.Socket(cfg)
     except (rgtp.RgtpError, OSError) as e:
         print(f"rgtp-expose: error: socket creation failed: {e}", file=sys.stderr)
         return 1
 
     try:
-        surface = rgtp.expose(sock, data)
+        surface = rgtp.expose(sock, data, cfg)
     except (rgtp.RgtpError, OSError) as e:
         print(f"rgtp-expose: error: expose failed: {e}", file=sys.stderr)
         sock.close()

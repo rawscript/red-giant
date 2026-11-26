@@ -228,7 +228,7 @@ class CustomBdistWheel(bdist_wheel):
 
 setup(
     name="rgtp",
-    version="1.2.0",
+    version="1.0.0",
     cmdclass={
         "build_ext": BuildLibraryCommand,
         "sdist": CustomSdist,

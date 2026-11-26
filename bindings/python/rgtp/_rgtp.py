@@ -138,11 +138,56 @@ if _lib:
     _lib.rgtp_is_initialized.argtypes = []
 
     # ── Socket management ──────────────────────────────────────────────────────
+    class _AllocatorStruct(ctypes.Structure):
+        _fields_ = [
+            ("alloc", ctypes.c_void_p),
+            ("free", ctypes.c_void_p),
+            ("ctx", ctypes.c_void_p),
+        ]
+
+    class _ConfigStruct(ctypes.Structure):
+        _fields_ = [
+            ("chunk_size", ctypes.c_uint32),
+            ("window_size", ctypes.c_uint32),
+            ("fec_enabled", ctypes.c_bool),
+            ("fec_k", ctypes.c_uint8),
+            ("fec_n", ctypes.c_uint8),
+            ("merkle_proofs", ctypes.c_bool),
+            ("raw_ethernet", ctypes.c_bool),
+            ("eth_iface", ctypes.c_uint8 * 16),
+            ("eth_vlan_id", ctypes.c_uint16),
+            ("eth_vlan_pcp", ctypes.c_uint8),
+            ("port", ctypes.c_uint16),
+            ("timeout_ms", ctypes.c_int),
+            ("memory_profile", ctypes.c_uint32),
+            ("satellite_mode", ctypes.c_bool),
+            ("max_rtt_ms", ctypes.c_uint32),
+            ("link_asymmetry", ctypes.c_float),
+            ("store_and_forward", ctypes.c_bool),
+            ("space_link_type", ctypes.c_uint8),
+            ("ccsds_tm", ctypes.c_bool),
+            ("ccsds_tc", ctypes.c_bool),
+            ("ccsds_aos", ctypes.c_bool),
+            ("ccsds_cfdp", ctypes.c_bool),
+            ("apid", ctypes.c_uint16),
+            ("spacecraft_id", ctypes.c_uint8),
+            ("ground_station", ctypes.c_char * 32),
+            ("contact_window_start", ctypes.c_uint32),
+            ("contact_window_end", ctypes.c_uint32),
+            ("min_snr_db", ctypes.c_float),
+            ("max_ber", ctypes.c_float),
+            ("doppler_shift_hz", ctypes.c_uint32),
+            ("allocator", _AllocatorStruct),
+        ]
+
     _lib.rgtp_socket_create.restype = ctypes.c_int
-    _lib.rgtp_socket_create.argtypes = [ctypes.c_void_p, ctypes.POINTER(_SocketPtr)]
+    _lib.rgtp_socket_create.argtypes = [ctypes.POINTER(_ConfigStruct), ctypes.POINTER(_SocketPtr)]
 
     _lib.rgtp_socket_destroy.restype = None
     _lib.rgtp_socket_destroy.argtypes = [_SocketPtr]
+
+    _lib.rgtp_socket_get_port.restype = ctypes.c_int
+    _lib.rgtp_socket_get_port.argtypes = [_SocketPtr, ctypes.POINTER(ctypes.c_uint16)]
 
     # ── Exposer API ──────────────────────────────────────────────────────────────
     _lib.rgtp_expose.restype = ctypes.c_int
@@ -150,7 +195,7 @@ if _lib:
         _SocketPtr,
         ctypes.c_void_p,
         ctypes.c_size_t,
-        ctypes.c_void_p,
+        ctypes.POINTER(_ConfigStruct),
         ctypes.POINTER(_SurfacePtr)
     ]
 
@@ -161,7 +206,7 @@ if _lib:
     _lib.rgtp_destroy_surface.argtypes = [_SurfacePtr]
 
     _lib.rgtp_get_exposure_id.restype = ctypes.c_int
-    _lib.rgtp_get_exposure_id.argtypes = [_SurfacePtr, ctypes.c_char_p]
+    _lib.rgtp_get_exposure_id.argtypes = [_SurfacePtr, ctypes.c_void_p]
 
     _lib.rgtp_progress.restype = ctypes.c_float
     _lib.rgtp_progress.argtypes = [_SurfacePtr]
@@ -171,8 +216,8 @@ if _lib:
     _lib.rgtp_pull_start.argtypes = [
         _SocketPtr,
         ctypes.c_void_p,  # sockaddr_storage
-        ctypes.c_char_p,  # exposure_id[16]
-        ctypes.c_void_p,
+        ctypes.c_void_p,  # exposure_id[16]
+        ctypes.POINTER(_ConfigStruct),
         ctypes.POINTER(_SurfacePtr)
     ]
 
@@ -337,23 +382,26 @@ def _make_sockaddr_storage(host: str, port: int) -> bytes:
         family, socktype, proto, canonname, sa = addrinfo[0]
         
         if family == socket.AF_INET:
-            # IPv4: struct sockaddr_in
-            # sin_family (2 bytes) + sin_port (2 bytes) + sin_addr (4 bytes) + sin_zero (8 bytes) = 16 bytes
-            sin_family = struct.pack('H', socket.AF_INET)
+            # IPv4: struct sockaddr_in (16 bytes)
+            if sys.platform == "darwin":
+                sin_family = struct.pack('BB', 16, socket.AF_INET)
+            else:
+                sin_family = struct.pack('H', socket.AF_INET)
             sin_port = struct.pack('!H', port)
             sin_addr = socket.inet_pton(socket.AF_INET, sa[0])
             sin_zero = b'\x00' * 8
             return sin_family + sin_port + sin_addr + sin_zero
         
         elif family == socket.AF_INET6:
-            # IPv6: struct sockaddr_in6
-            # sin6_family (2 bytes) + sin6_port (2 bytes) + sin6_flowinfo (4 bytes) +
-            # sin6_addr (16 bytes) + sin6_scope_id (4 bytes) = 28 bytes
-            sin6_family = struct.pack('H', socket.AF_INET6)
+            # IPv6: struct sockaddr_in6 (28 bytes)
+            if sys.platform == "darwin":
+                sin6_family = struct.pack('BB', 28, socket.AF_INET6)
+            else:
+                sin6_family = struct.pack('H', socket.AF_INET6)
             sin6_port = struct.pack('!H', port)
             sin6_flowinfo = struct.pack('!I', 0)
             sin6_addr = socket.inet_pton(socket.AF_INET6, sa[0])
-            sin6_scope_id = struct.pack('!I', sa[3] if len(sa) > 3 else 0)
+            sin6_scope_id = struct.pack('I', sa[3] if len(sa) > 3 else 0)
             return sin6_family + sin6_port + sin6_flowinfo + sin6_addr + sin6_scope_id
         
         else:
@@ -399,6 +447,25 @@ def is_initialized() -> bool:
     return _lib.rgtp_is_initialized() != 0
 
 
+def _make_config(config: Optional[Dict[str, Any]]):
+    """Convert an optional Python config dict into a ctypes _ConfigStruct pointer."""
+    if not config or not _lib:
+        return None
+    cfg = _ConfigStruct()
+    for key in (
+        "chunk_size", "window_size", "fec_enabled", "fec_k", "fec_n",
+        "merkle_proofs", "raw_ethernet", "eth_vlan_id", "eth_vlan_pcp",
+        "port", "timeout_ms", "memory_profile", "satellite_mode",
+        "max_rtt_ms", "link_asymmetry", "store_and_forward",
+        "space_link_type", "ccsds_tm", "ccsds_tc", "ccsds_aos",
+        "ccsds_cfdp", "apid", "spacecraft_id", "contact_window_start",
+        "contact_window_end", "min_snr_db", "max_ber", "doppler_shift_hz",
+    ):
+        if key in config and config[key] is not None:
+            setattr(cfg, key, config[key])
+    return ctypes.byref(cfg)
+
+
 class Socket:
     """Wraps an rgtp_socket_t handle."""
 
@@ -406,9 +473,14 @@ class Socket:
         if not _lib:
             raise OSError("librgtp not loaded")
         self._ptr = _SocketPtr()
-        # For now, pass None for config (use defaults)
-        # TODO: Support config dict -> rgtp_config_t conversion
-        _check(_lib.rgtp_socket_create(None, ctypes.byref(self._ptr)))
+        _check(_lib.rgtp_socket_create(_make_config(config), ctypes.byref(self._ptr)))
+
+    def bound_port(self) -> int:
+        if not _lib or not self._ptr:
+            raise OSError("Socket closed or librgtp not loaded")
+        port = ctypes.c_uint16(0)
+        _check(_lib.rgtp_socket_get_port(self._ptr, ctypes.byref(port)))
+        return int(port.value)
 
     def close(self) -> None:
         if self._ptr:
@@ -438,12 +510,16 @@ class Surface:
 
     def exposure_id(self) -> bytes:
         """Return the 16-byte Exposure_ID."""
-        buf = ctypes.create_string_buffer(16)
+        if not _lib or not self._ptr:
+            raise OSError("Surface closed or librgtp not loaded")
+        buf = (ctypes.c_uint8 * 16)()
         _check(_lib.rgtp_get_exposure_id(self._ptr, buf))
         return bytes(buf)
 
     def progress(self) -> float:
         """Return the transfer completion fraction [0.0, 1.0]."""
+        if not _lib or not self._ptr:
+            raise OSError("Surface closed or librgtp not loaded")
         return float(_lib.rgtp_progress(self._ptr))
 
     def __enter__(self):
@@ -462,14 +538,14 @@ def expose(sock: Socket, data: bytes, config: Optional[Dict[str, Any]] = None) -
         raise OSError("librgtp not loaded")
     buf = ctypes.create_string_buffer(data, len(data))
     ptr = _SurfacePtr()
-    # For now, pass None for config (use defaults)
-    # TODO: Support config dict -> rgtp_config_t conversion
-    _check(_lib.rgtp_expose(sock._ptr, buf, len(data), None, ctypes.byref(ptr)))
+    _check(_lib.rgtp_expose(sock._ptr, buf, len(data), _make_config(config), ctypes.byref(ptr)))
     return Surface(ptr)
 
 
 def poll(surface: Surface, timeout_ms: int = 100) -> None:
     """Serve pending pull requests for an active Exposure."""
+    if not _lib:
+        raise OSError("librgtp not loaded")
     code = _lib.rgtp_poll(surface._ptr, timeout_ms)
     if code not in (0, -12):   # RGTP_OK or RGTP_ERR_TIMEOUT
         _check(code)
@@ -502,15 +578,15 @@ def pull_start(sock: Socket, server_addr: Tuple[str, int],
     # Create ctypes buffer for sockaddr_storage
     sockaddr_buf = ctypes.create_string_buffer(sockaddr_bytes, 128)  # sockaddr_storage is 128 bytes
     
-    # Create ctypes buffer for exposure_id
-    exposure_id_buf = ctypes.create_string_buffer(exposure_id, 16)
+    # Create ctypes buffer for exposure_id (binary 16 bytes, not NUL-terminated)
+    exposure_id_buf = (ctypes.c_uint8 * 16).from_buffer_copy(exposure_id)
     
     ptr = _SurfacePtr()
     _check(_lib.rgtp_pull_start(
         sock._ptr,
         sockaddr_buf,
         exposure_id_buf,
-        None,  # config
+        _make_config(config),
         ctypes.byref(ptr)
     ))
     return Surface(ptr)

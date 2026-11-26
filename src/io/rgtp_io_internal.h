@@ -38,6 +38,7 @@ typedef enum {
     RGTP_IO_IOCP       = 2,   /**< IOCP (Windows) */
     RGTP_IO_RAWETH     = 3,   /**< AF_PACKET raw Ethernet */
     RGTP_IO_BASIC      = 4,   /**< sendto/recvfrom fallback */
+    RGTP_IO_CCSDS      = 5,   /**< CCSDS Space Packet serial/SpaceWire */
 } rgtp_io_backend_t;
 
 /** Canonical internal socket structure. */
@@ -47,6 +48,8 @@ struct rgtp_socket_s {
     uint16_t          bound_port;
     bool              is_raw_ethernet;
     rgtp_config_t     config;
+    void             *transport_ctx;
+    void            (*transport_destroy)(struct rgtp_socket_s *sock);
 };
 
 /** Message descriptor for batch send/receive. */

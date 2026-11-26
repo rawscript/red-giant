@@ -132,8 +132,11 @@ func (s *Surface) Stats() (Stats, error) {
 		ChunksReceived:   uint32(cs.chunks_received),
 		AuthFailures:     uint32(cs.auth_failures),
 		MalformedPackets: uint32(cs.malformed_packets),
+		FecRecoveries:    uint32(cs.fec_recoveries),
+		NakSent:          uint32(cs.nak_sent),
 		PacketLossRate:   float32(cs.packet_loss_rate),
 		RTTUs:            uint32(cs.rtt_us),
+		PullPressure:     uint32(cs.pull_pressure),
 	}, nil
 }
 
@@ -145,8 +148,11 @@ type Stats struct {
 	ChunksReceived   uint32
 	AuthFailures     uint32
 	MalformedPackets uint32
+	FecRecoveries    uint32
+	NakSent          uint32
 	PacketLossRate   float32
 	RTTUs            uint32
+	PullPressure     uint32
 }
 
 // ── Exposer API ──────────────────────────────────────────────────────────
@@ -154,6 +160,12 @@ type Stats struct {
 // Expose pre-encrypts data and creates an immutable Exposure.
 // The returned Surface must be polled to serve pull requests.
 func Expose(ctx context.Context, sock *Socket, data []byte) (*Surface, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	default:
+	}
+
 	if len(data) == 0 {
 		return nil, errors.New("data must not be empty")
 	}
