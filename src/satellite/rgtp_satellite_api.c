@@ -240,7 +240,7 @@ rgtp_error_t rgtp_send_emergency_tc(rgtp_surface_t* surface,
     uint64_t now_us = api_get_time_us();
     if (!rgtp_satellite_in_contact_window(sat_ctx, now_us)) {
         if (!sat_ctx->store_forward_enabled) {
-            return RGTP_ERR_TIMEOUT;
+            return RGTP_ERR_SATELLITE_NO_CONTACT;
         }
         
         rgtp_error_t err = rgtp_satellite_store_chunk(sat_ctx, 0, tc_data, tc_size, priority);

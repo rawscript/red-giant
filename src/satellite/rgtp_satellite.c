@@ -139,7 +139,7 @@ void rgtp_satellite_destroy(rgtp_satellite_context_t* ctx) {
     for (uint32_t i = 0; i < ctx->store_forward.count; i++) {
         uint32_t idx = (ctx->store_forward.head + i) % RGTP_STORE_FORWARD_MAX_CHUNKS;
         if (ctx->store_forward.chunks[idx].data) {
-            free(ctx->store_forward.chunks[idx].data);
+            rgtp_free(ctx->store_forward.chunks[idx].data);
             ctx->store_forward.chunks[idx].data = NULL;
         }
     }
@@ -291,7 +291,7 @@ rgtp_error_t rgtp_satellite_store_chunk(rgtp_satellite_context_t* ctx,
         return RGTP_ERR_NOMEM;
     }
     
-    uint8_t* chunk_data = malloc(size);
+    uint8_t* chunk_data = (uint8_t*)rgtp_malloc(size);
     if (!chunk_data) {
         return RGTP_ERR_NOMEM;
     }
@@ -352,17 +352,20 @@ rgtp_error_t rgtp_satellite_retrieve_chunk(rgtp_satellite_context_t* ctx,
     *out_chunk_index = chunk->chunk_index;
     *out_size = chunk->size;
     
-    free(chunk->data);
+    rgtp_free(chunk->data);
     chunk->data = NULL;
     
     if (selected_idx == buf->head) {
         buf->head = (buf->head + 1) % RGTP_STORE_FORWARD_MAX_CHUNKS;
     } else {
-        memmove(&buf->chunks[selected_idx], &buf->chunks[selected_idx + 1],
-                (buf->tail - selected_idx - 1) * sizeof(rgtp_stored_chunk_t));
-        if (buf->tail > 0) {
-            buf->tail--;
+        uint32_t cur = selected_idx;
+        while (1) {
+            uint32_t next = (cur + 1) % RGTP_STORE_FORWARD_MAX_CHUNKS;
+            if (next == buf->tail) break;
+            buf->chunks[cur] = buf->chunks[next];
+            cur = next;
         }
+        buf->tail = cur;
     }
     
     buf->count--;

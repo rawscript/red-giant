@@ -35,38 +35,8 @@
 #  error "rgtp_crypto: no crypto backend. Build with RGTP_CRYPTO_BACKEND=libsodium or openssl."
 #endif
 
-/* ── Zeroization ────────────────────────────────────────────────────────── */
-
-void rgtp_zeroize(void* ptr, size_t len)
-{
-#if defined(RGTP_CRYPTO_BACKEND_LIBSODIUM)
-    sodium_memzero(ptr, len);
-#elif defined(RGTP_CRYPTO_BACKEND_OPENSSL)
-    OPENSSL_cleanse(ptr, len);
-#endif
-}
-
-/* ── CSPRNG ─────────────────────────────────────────────────────────────── */
-
-rgtp_error_t rgtp_csprng_bytes(void* buf, size_t len)
-{
-#if defined(RGTP_CRYPTO_BACKEND_LIBSODIUM)
-    if (randombytes_buf(buf, len) != 0) {
-        return RGTP_ERR_CRYPTO_INIT;
-    }
-    return RGTP_OK;
-#elif defined(RGTP_CRYPTO_BACKEND_OPENSSL)
-    if (RAND_bytes(buf, (int)len) != 1) {
-        return RGTP_ERR_CRYPTO_INIT;
-    }
-    return RGTP_OK;
-#endif
-}
-
-rgtp_error_t rgtp_generate_exposure_id(uint8_t out_id[16])
-{
-    return rgtp_csprng_bytes(out_id, 16);
-}
+/* rgtp_zeroize(), rgtp_csprng_bytes(), and rgtp_generate_exposure_id()
+ * are defined in rgtp_zeroize.c and rgtp_csprng.c. */
 
 /* ── Nonce construction ─────────────────────────────────────────────────── */
 
@@ -122,28 +92,28 @@ rgtp_error_t rgtp_encrypt_chunk(const uint8_t  key[RGTP_AEAD_KEY_BYTES],
     return RGTP_OK;
 
 #elif defined(RGTP_CRYPTO_BACKEND_OPENSSL)
-    EVP_AEAD_CTX* ctx = NULL;
-    int           ok  = 0;
-    size_t        out_len = 0;
+    EVP_CIPHER_CTX* ctx = NULL;
+    int             ok  = 0;
+    int             out_len = 0;
 
-    ctx = EVP_AEAD_CTX_new(EVP_aead_chacha20_poly1305(),
-                            key, RGTP_AEAD_KEY_BYTES,
-                            RGTP_AEAD_TAG_BYTES);
-    if (ctx == NULL) {
-        return RGTP_ERR_ENCRYPT;
-    }
+    ctx = EVP_CIPHER_CTX_new();
+    if (ctx == NULL) return RGTP_ERR_ENCRYPT;
 
-    ok = EVP_AEAD_CTX_seal(ctx,
-                            ciphertext, &out_len, pt_len + RGTP_AEAD_TAG_BYTES,
-                            nonce, RGTP_AEAD_NONCE_BYTES,
-                            plaintext, pt_len,
-                            NULL, 0);
-    EVP_AEAD_CTX_free(ctx);
-
-    if (!ok) {
-        return RGTP_ERR_ENCRYPT;
-    }
-    *ct_len_out = out_len;
+    ok = EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL);
+    ok = ok && EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN,
+                                   (int)RGTP_AEAD_NONCE_BYTES, NULL);
+    ok = ok && EVP_EncryptInit_ex(ctx, NULL, NULL, key, nonce);
+    ok = ok && EVP_EncryptUpdate(ctx, ciphertext, &out_len,
+                                 plaintext, (int)pt_len);
+    size_t written = (ok && out_len >= 0) ? (size_t)out_len : 0;
+    int final_len = 0;
+    ok = ok && EVP_EncryptFinal_ex(ctx, ciphertext + written, &final_len);
+    ok = ok && EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG,
+                                   (int)RGTP_AEAD_TAG_BYTES,
+                                   ciphertext + written + final_len);
+    EVP_CIPHER_CTX_free(ctx);
+    if (!ok) return RGTP_ERR_ENCRYPT;
+    *ct_len_out = written + (size_t)final_len + RGTP_AEAD_TAG_BYTES;
     return RGTP_OK;
 #endif
 }
@@ -186,28 +156,33 @@ rgtp_error_t rgtp_decrypt_chunk(const uint8_t  key[RGTP_AEAD_KEY_BYTES],
     return RGTP_OK;
 
 #elif defined(RGTP_CRYPTO_BACKEND_OPENSSL)
-    EVP_AEAD_CTX* ctx = NULL;
-    int           ok  = 0;
-    size_t        out_len = 0;
+    EVP_CIPHER_CTX* ctx = NULL;
+    int             ok  = 0;
+    int             out_len = 0;
 
-    ctx = EVP_AEAD_CTX_new(EVP_aead_chacha20_poly1305(),
-                            key, RGTP_AEAD_KEY_BYTES,
-                            RGTP_AEAD_TAG_BYTES);
-    if (ctx == NULL) {
-        return RGTP_ERR_DECRYPT;
-    }
+    ctx = EVP_CIPHER_CTX_new();
+    if (ctx == NULL) return RGTP_ERR_DECRYPT;
 
-    ok = EVP_AEAD_CTX_open(ctx,
-                            plaintext, &out_len, ct_len - RGTP_AEAD_TAG_BYTES,
-                            nonce, RGTP_AEAD_NONCE_BYTES,
-                            ciphertext, ct_len,
-                            NULL, 0);
-    EVP_AEAD_CTX_free(ctx);
-
-    if (!ok) {
-        return RGTP_ERR_AUTH_FAIL;
-    }
-    *pt_len_out = out_len;
+    ok = EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, NULL, NULL);
+    ok = ok && EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN,
+                                   (int)RGTP_AEAD_NONCE_BYTES, NULL);
+    ok = ok && EVP_DecryptInit_ex(ctx, NULL, NULL, key, nonce);
+    /* Ciphertext is payload bytes; tag is last RGTP_AEAD_TAG_BYTES */
+    const size_t cipher_body = ct_len - RGTP_AEAD_TAG_BYTES;
+    ok = ok && EVP_DecryptUpdate(ctx, plaintext, &out_len,
+                                 ciphertext, (int)cipher_body);
+    size_t written = (ok && out_len >= 0) ? (size_t)out_len : 0;
+    /* Set expected tag */
+    ok = ok && EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG,
+                                   (int)RGTP_AEAD_TAG_BYTES,
+                                   /* drop const — OpenSSL API requires void* */
+                                   (void*)(ciphertext + cipher_body));
+    int final_len = 0;
+    /* EVP_DecryptFinal_ex verifies tag and returns 1 on success */
+    int tag_ok = ok ? EVP_DecryptFinal_ex(ctx, plaintext + written, &final_len) : 0;
+    EVP_CIPHER_CTX_free(ctx);
+    if (!tag_ok) return RGTP_ERR_AUTH_FAIL;
+    *pt_len_out = written + (size_t)final_len;
     return RGTP_OK;
 #endif
 }

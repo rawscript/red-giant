@@ -18,15 +18,8 @@
 #include <errno.h>
 
 #ifdef _WIN32
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#  define INVALID_SOCKET_FD  INVALID_SOCKET
-#  define CLOSE_SOCKET(fd)   closesocket(fd)
-   typedef SOCKET socket_fd_t;
+   /* socket_fd_t, INVALID_SOCKET_FD, CLOSE_SOCKET provided by rgtp_io_internal.h */
 #else
-#  include <sys/socket.h>
-#  include <netinet/in.h>
-#  include <unistd.h>
 #  include <fcntl.h>
 #  ifdef RGTP_ENABLE_RAW_ETHERNET
 #    include <net/if.h>
@@ -34,30 +27,7 @@
 #    include <linux/if_ether.h>
 #    include <sys/ioctl.h>
 #  endif
-#  define INVALID_SOCKET_FD  (-1)
-#  define CLOSE_SOCKET(fd)   close(fd)
-   typedef int socket_fd_t;
 #endif
-
-/* ── I/O backend tag ────────────────────────────────────────────────────── */
-
-typedef enum {
-    RGTP_IO_SENDMMSG   = 0,   /**< sendmmsg/recvmmsg (Linux 4.14+) */
-    RGTP_IO_IOURING    = 1,   /**< io_uring (Linux 5.1+) */
-    RGTP_IO_IOCP       = 2,   /**< IOCP (Windows) */
-    RGTP_IO_RAWETH     = 3,   /**< AF_PACKET raw Ethernet */
-    RGTP_IO_BASIC      = 4,   /**< sendto/recvfrom fallback */
-} rgtp_io_backend_t;
-
-/* ── Internal socket structure ──────────────────────────────────────────── */
-
-struct rgtp_socket_s {
-    socket_fd_t       fd;
-    rgtp_io_backend_t backend;
-    uint16_t          bound_port;
-    bool              is_raw_ethernet;
-    rgtp_config_t     config;
-};
 
 /* ── Helpers ────────────────────────────────────────────────────────────── */
 
@@ -298,4 +268,11 @@ void rgtp_socket_destroy(rgtp_socket_t *sock)
         sock->fd = INVALID_SOCKET_FD;
     }
     rgtp_free(sock);
+}
+
+rgtp_error_t rgtp_socket_get_port(const rgtp_socket_t *sock, uint16_t *out_port)
+{
+    if (!sock || !out_port) return RGTP_ERR_INVALID_ARG;
+    *out_port = sock->bound_port;
+    return RGTP_OK;
 }

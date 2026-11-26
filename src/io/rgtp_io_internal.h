@@ -9,19 +9,45 @@
 #include "rgtp/rgtp.h"
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifdef _WIN32
 #  include <winsock2.h>
 #  include <ws2tcpip.h>
    typedef int socklen_t;
+   typedef SOCKET socket_fd_t;
+#  define INVALID_SOCKET_FD  INVALID_SOCKET
+#  define CLOSE_SOCKET(fd)   closesocket(fd)
 #else
 #  include <sys/socket.h>
 #  include <netinet/in.h>
+#  include <unistd.h>
+   typedef int socket_fd_t;
+#  define INVALID_SOCKET_FD  (-1)
+#  define CLOSE_SOCKET(fd)   close(fd)
 #endif
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/** I/O backend tag. */
+typedef enum {
+    RGTP_IO_SENDMMSG   = 0,   /**< sendmmsg/recvmmsg (Linux 4.14+) */
+    RGTP_IO_IOURING    = 1,   /**< io_uring (Linux 5.1+) */
+    RGTP_IO_IOCP       = 2,   /**< IOCP (Windows) */
+    RGTP_IO_RAWETH     = 3,   /**< AF_PACKET raw Ethernet */
+    RGTP_IO_BASIC      = 4,   /**< sendto/recvfrom fallback */
+} rgtp_io_backend_t;
+
+/** Canonical internal socket structure. */
+struct rgtp_socket_s {
+    socket_fd_t       fd;
+    rgtp_io_backend_t backend;
+    uint16_t          bound_port;
+    bool              is_raw_ethernet;
+    rgtp_config_t     config;
+};
 
 /** Message descriptor for batch send/receive. */
 typedef struct {

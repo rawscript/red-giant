@@ -74,17 +74,18 @@ static rgtp_error_t parse_manifest(const uint8_t* body, size_t body_len,
                                     rgtp_manifest_t* out)
 {
     /* body = exposure_id(16) + total_size(8) + chunk_count(4)
-     *      + chunk_size(4) + merkle_root(32) + fec_n(1) + fec_k(1) + flags(2) = 68 */
-    if (body_len < 68u) return RGTP_ERR_TRUNCATED;
+     *      + chunk_size(4) + merkle_root(32) + aead_key(32) + fec_n(1) + fec_k(1) + flags(2) = 100 */
+    if (body_len < 100u) return RGTP_ERR_TRUNCATED;
 
     memcpy(out->exposure_id, body, 16);
     out->total_size  = read_u64_be(body + 16);
     out->chunk_count = read_u32_be(body + 24);
     out->chunk_size  = read_u32_be(body + 28);
     memcpy(out->merkle_root, body + 32, 32);
-    out->fec_n = body[64];
-    out->fec_k = body[65];
-    out->flags = read_u16_be(body + 66);
+    memcpy(out->aead_key,    body + 64, 32);
+    out->fec_n = body[96];
+    out->fec_k = body[97];
+    out->flags = read_u16_be(body + 98);
 
     if (out->chunk_count == 0 || out->chunk_size == 0) {
         return RGTP_ERR_INVALID_ARG;
@@ -167,9 +168,12 @@ static rgtp_error_t parse_nak(const uint8_t* body, size_t body_len,
 
     const size_t indices_bytes = (size_t)out->nak_count * 4u;
     if (body_len < 20u + indices_bytes) return RGTP_ERR_TRUNCATED;
+    if (out->nak_count > RGTP_MAX_NAK_INDICES) return RGTP_ERR_INVALID_ARG;
 
-    /* Point directly into the buffer — caller must keep buf alive */
-    out->chunk_indices = (const uint32_t*)(body + 20);
+    for (uint16_t i = 0; i < out->nak_count; i++) {
+        out->decoded_indices[i] = read_u32_be(body + 20u + (size_t)i * 4u);
+    }
+    out->chunk_indices = out->decoded_indices;
     return RGTP_OK;
 }
 
@@ -222,7 +226,7 @@ rgtp_error_t rgtp_parse_packet(const uint8_t* buf,
     const uint16_t pkt_length = read_u16_be(buf + 2);
 
     /* Version check */
-    if (version > RGTP_PROTOCOL_VERSION) {
+    if (version != RGTP_PROTOCOL_VERSION) {
         return RGTP_ERR_NOT_SUPPORTED;
     }
 

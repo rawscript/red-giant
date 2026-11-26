@@ -11,6 +11,7 @@
 
 #include "rgtp/rgtp.h"
 #include "rgtp_transport_internal.h"
+#include "../io/rgtp_io_internal.h"
 #include "../wire/rgtp_packet_types.h"
 
 #include <stdatomic.h>
@@ -112,13 +113,7 @@ struct rgtp_surface_s {
     void*            sat_context;
 };
 
-/* ── Internal socket struct (opaque to callers) ─────────────────────────── */
-struct rgtp_socket_s {
-    int      fd;                          /* OS socket file descriptor */
-    bool     raw_ethernet;
-    uint16_t port;
-    rgtp_config_t config;
-};
+/* struct rgtp_socket_s is defined in ../io/rgtp_io_internal.h */
 
 /* ── Embedded profile validation ───────────────────────────────────────── */
 rgtp_error_t rgtp_embedded_validate_exposure(uint64_t total_size,

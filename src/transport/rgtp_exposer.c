@@ -54,62 +54,7 @@ static uint64_t now_us(void)
 #endif
 }
 
-/* ── Socket creation ────────────────────────────────────────────────────── */
-
-rgtp_error_t rgtp_socket_create(const rgtp_config_t* cfg, rgtp_socket_t** out)
-{
-    if (out == NULL) return RGTP_ERR_INVALID_ARG;
-
-    rgtp_socket_t* sock = (rgtp_socket_t*)rgtp_calloc(1, sizeof(rgtp_socket_t));
-    if (!sock) return RGTP_ERR_NOMEM;
-
-    if (cfg) sock->config = *cfg;
-
-    sock->fd = (int)socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (sock->fd < 0) {
-        rgtp_free(sock);
-        return RGTP_ERR_SOCKET;
-    }
-
-    /* SO_REUSEADDR */
-    int opt = 1;
-#ifdef _WIN32
-    setsockopt(sock->fd, SOL_SOCKET, SO_REUSEADDR, (const char*)&opt, sizeof(opt));
-#else
-    setsockopt(sock->fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
-#endif
-
-    /* Bind */
-    struct sockaddr_in addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sin_family      = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
-    addr.sin_port        = htons(cfg ? cfg->port : 0);
-
-    if (bind(sock->fd, (struct sockaddr*)&addr, sizeof(addr)) != 0) {
-#ifdef _WIN32
-        closesocket(sock->fd);
-#else
-        close(sock->fd);
-#endif
-        rgtp_free(sock);
-        return RGTP_ERR_SOCKET;
-    }
-
-    *out = sock;
-    return RGTP_OK;
-}
-
-void rgtp_socket_destroy(rgtp_socket_t* sock)
-{
-    if (!sock) return;
-#ifdef _WIN32
-    closesocket(sock->fd);
-#else
-    close(sock->fd);
-#endif
-    rgtp_free(sock);
-}
+/* rgtp_socket_create / rgtp_socket_destroy live in src/io/rgtp_socket.c */
 
 /* ── rgtp_expose ────────────────────────────────────────────────────────── */
 
@@ -277,12 +222,20 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
         return RGTP_OK;   /* discard malformed packet, keep polling */
     }
 
-    if (pkt.type != RGTP_PKT_PULL_REQUEST) {
-        return RGTP_OK;   /* ignore non-pull packets on exposer */
+    if (pkt.type == RGTP_PKT_RATE_REPORT || pkt.type == RGTP_PKT_KEEPALIVE) {
+        return RGTP_OK;
     }
 
+    if (pkt.type != RGTP_PKT_PULL_REQUEST && pkt.type != RGTP_PKT_NAK) {
+        return RGTP_OK;   /* ignore unexpected packet types on exposer */
+    }
+
+    const uint8_t* req_exposure_id = (pkt.type == RGTP_PKT_PULL_REQUEST)
+                                     ? pkt.pull_request.exposure_id
+                                     : pkt.nak.exposure_id;
+
     /* Validate Exposure_ID */
-    if (memcmp(pkt.pull_request.exposure_id, surface->exposure_id, 16) != 0) {
+    if (memcmp(req_exposure_id, surface->exposure_id, 16) != 0) {
         return RGTP_OK;
     }
 
@@ -300,6 +253,40 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
     /* Record pull pressure */
     rgtp_flow_record_pull(&surface->flow, now_us());
 
+    if (pkt.type == RGTP_PKT_NAK) {
+        uint16_t nak_count = pkt.nak.chunk_count;
+        for (uint16_t i = 0; i < nak_count; i++) {
+            uint32_t idx = pkt.nak.chunk_indices[i];
+            if (idx >= surface->chunk_count || !surface->chunks[idx]) continue;
+
+            rgtp_packet_t chunk_pkt;
+            size_t out_len = 0;
+            if (surface->merkle_proofs && surface->merkle_proofs[idx]) {
+                chunk_pkt.type = RGTP_PKT_CHUNK_DATA_WITH_PROOF;
+                memcpy(chunk_pkt.chunk_with_proof.exposure_id, surface->exposure_id, 16);
+                chunk_pkt.chunk_with_proof.chunk_index  = idx;
+                chunk_pkt.chunk_with_proof.proof_depth  = (uint8_t)surface->proof_depth;
+                chunk_pkt.chunk_with_proof.proof        = surface->merkle_proofs[idx];
+                chunk_pkt.chunk_with_proof.payload      = surface->chunks[idx];
+                chunk_pkt.chunk_with_proof.payload_len  = (uint16_t)surface->chunk_sizes[idx];
+            } else {
+                chunk_pkt.type = RGTP_PKT_CHUNK_DATA;
+                memcpy(chunk_pkt.chunk_data.exposure_id, surface->exposure_id, 16);
+                chunk_pkt.chunk_data.chunk_index = idx;
+                chunk_pkt.chunk_data.payload     = surface->chunks[idx];
+                chunk_pkt.chunk_data.payload_len = (uint16_t)surface->chunk_sizes[idx];
+            }
+            if (rgtp_serialize_packet(&chunk_pkt, send_buf, sizeof(send_buf),
+                                       &out_len) == RGTP_OK) {
+                sendto(surface->sock->fd, (const char*)send_buf, (int)out_len, 0,
+                       (const struct sockaddr*)&peer_addr, peer_len);
+                atomic_fetch_add(&surface->bytes_sent, out_len);
+                atomic_fetch_add(&surface->chunks_sent, 1u);
+            }
+        }
+        return RGTP_OK;
+    }
+
     /* Send Manifest first (always — stateless exposer sends it on every pull) */
     {
         rgtp_packet_t manifest_pkt;
@@ -309,6 +296,7 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
         manifest_pkt.manifest.chunk_count = surface->chunk_count;
         manifest_pkt.manifest.chunk_size  = surface->chunk_size;
         memcpy(manifest_pkt.manifest.merkle_root, surface->merkle_root, 32);
+        memcpy(manifest_pkt.manifest.aead_key,    surface->key,         32);
         manifest_pkt.manifest.fec_n = surface->fec_n;
         manifest_pkt.manifest.fec_k = surface->fec_k;
         manifest_pkt.manifest.flags = 0;

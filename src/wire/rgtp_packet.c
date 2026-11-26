@@ -83,10 +83,9 @@ static rgtp_error_t serialize_manifest(const rgtp_manifest_t* p,
                                         size_t* out_len)
 {
     /* Header(4) + exposure_id(16) + total_size(8) + chunk_count(4)
-     * + chunk_size(4) + merkle_root(32) + fec_n(1) + fec_k(1) + flags(2) = 72 */
-    const size_t LEN = 72u;
+     * + chunk_size(4) + merkle_root(32) + aead_key(32) + fec_n(1) + fec_k(1) + flags(2) = 104 */
+    const size_t LEN = 104u;
     
-    /* Null pointer checks */
     if (p == NULL || buf == NULL || out_len == NULL) {
         return RGTP_ERR_INVALID_ARG;
     }
@@ -98,9 +97,10 @@ static rgtp_error_t serialize_manifest(const rgtp_manifest_t* p,
     write_u32_be(buf + 28, p->chunk_count);
     write_u32_be(buf + 32, p->chunk_size);
     memcpy(buf + 36, p->merkle_root, 32);
-    buf[68] = p->fec_n;
-    buf[69] = p->fec_k;
-    write_u16_be(buf + 70, p->flags);
+    memcpy(buf + 68, p->aead_key, 32);
+    buf[100] = p->fec_n;
+    buf[101] = p->fec_k;
+    write_u16_be(buf + 102, p->flags);
     *out_len = LEN;
     return RGTP_OK;
 }

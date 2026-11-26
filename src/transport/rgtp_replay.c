@@ -66,12 +66,28 @@ rgtp_replay_result_t rgtp_replay_check_and_set(rgtp_replay_window_t* w,
             w->base = seq;
             offset  = 0;
         } else {
-            /* Clear the bits that are being evicted */
-            for (uint32_t i = 0; i < advance; i++) {
-                bitmap_clear(w->bitmap, i % WINDOW_BITS);
+            /*
+             * Shift the 256-bit bitmap RIGHT by `advance` bits so that
+             * bit-0 of the new bitmap corresponds to the new base.
+             * We work in 64-bit words; advance is 1..255.
+             */
+            uint32_t word_shift = advance / 64u;
+            uint32_t bit_shift  = advance % 64u;
+
+            for (uint32_t i = 0; i < 4u; i++) {
+                uint32_t src_lo = i + word_shift;
+                uint32_t src_hi = src_lo + 1u;
+                uint64_t lo = (src_lo < 4u) ? w->bitmap[src_lo] : 0u;
+                uint64_t hi = (src_hi < 4u) ? w->bitmap[src_hi] : 0u;
+                if (bit_shift == 0u) {
+                    w->bitmap[i] = lo;
+                } else {
+                    w->bitmap[i] = (lo >> bit_shift) | (hi << (64u - bit_shift));
+                }
             }
-            w->base += advance;
-            offset   = seq - w->base;
+
+            w->base  += advance;
+            offset    = seq - w->base;
         }
     }
 

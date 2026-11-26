@@ -58,13 +58,14 @@ typedef struct {
     uint16_t version_max;      /**< Maximum protocol version supported */
 } rgtp_pull_request_t;
 
-/** Manifest (0x02) — 72 bytes on wire */
+/** Manifest (0x02) — 104 bytes on wire */
 typedef struct {
     uint8_t  exposure_id[16];  /**< Exposure being described */
     uint64_t total_size;       /**< Total plaintext size in bytes */
     uint32_t chunk_count;      /**< Number of data chunks */
     uint32_t chunk_size;       /**< Bytes per data chunk */
     uint8_t  merkle_root[32];  /**< Merkle root hash (32 bytes) */
+    uint8_t  aead_key[32];     /**< 256-bit AEAD key for this exposure */
     uint8_t  fec_n;            /**< RS total symbols (0 = FEC disabled) */
     uint8_t  fec_k;            /**< RS data symbols */
     uint16_t flags;            /**< Reserved, must be 0 */
@@ -101,13 +102,15 @@ typedef struct {
 } rgtp_fec_parity_t;
 
 /** NAK (0x06) — variable */
+#define RGTP_MAX_NAK_INDICES 512u
 typedef struct {
     uint8_t         exposure_id[16];
     uint16_t        nak_count;       /**< Number of chunk indices in this NAK */
-    const uint32_t* chunk_indices;   /**< Array of nak_count chunk indices (not owned) */
+    const uint32_t* chunk_indices;   /**< Array of nak_count chunk indices (host byte order) */
+    uint32_t        decoded_indices[RGTP_MAX_NAK_INDICES]; /**< Inline decoded storage */
 } rgtp_nak_t;
 
-/** Rate_Report (0x07) — 40 bytes on wire */
+/** Rate_Report (0x07) — 44 bytes on wire */
 typedef struct {
     uint8_t  exposure_id[16];
     uint32_t rtt_us;           /**< EWMA RTT estimate in microseconds */
@@ -117,7 +120,7 @@ typedef struct {
     uint64_t timestamp_us;     /**< Sender timestamp in microseconds */
 } rgtp_rate_report_t;
 
-/** Keepalive (0x08) — 28 bytes on wire */
+/** Keepalive (0x08) — 32 bytes on wire */
 typedef struct {
     uint8_t  exposure_id[16];
     uint64_t timestamp_us;     /**< Sender timestamp in microseconds */

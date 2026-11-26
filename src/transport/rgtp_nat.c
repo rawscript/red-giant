@@ -15,6 +15,7 @@
 #include "rgtp_surface_internal.h"
 #include "../wire/rgtp_wire_internal.h"
 #include "../observability/rgtp_log_internal.h"
+#include "../crypto/rgtp_crypto_internal.h"
 
 #include <string.h>
 #include <stdint.h>
@@ -27,6 +28,7 @@
 #  include <netinet/in.h>
 #  include <arpa/inet.h>
 #  include <unistd.h>
+#  include <time.h>
 #endif
 
 /* ── STUN constants ─────────────────────────────────────────────────────── */
@@ -115,8 +117,9 @@ rgtp_error_t rgtp_stun_discover(int                    sockfd,
                                  int                    timeout_ms)
 {
     uint8_t transaction_id[12];
-    /* Use a simple deterministic transaction ID for now */
-    for (int i = 0; i < 12; i++) transaction_id[i] = (uint8_t)(i + 1);
+    if (rgtp_csprng_bytes(transaction_id, sizeof(transaction_id)) != RGTP_OK) {
+        return RGTP_ERR_CRYPTO_INIT;
+    }
 
     uint8_t req[STUN_HEADER_LEN];
     stun_build_binding_request(req, transaction_id);

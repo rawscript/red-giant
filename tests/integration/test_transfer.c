@@ -78,10 +78,9 @@ static void run_transfer_test(size_t data_size, const char* test_name)
     sa->sin_family      = AF_INET;
     sa->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     /* Get the exposer's bound port */
-    struct sockaddr_in bound;
-    socklen_t bound_len = sizeof(bound);
-    getsockname(exposer_sock->fd, (struct sockaddr*)&bound, &bound_len);
-    sa->sin_port = bound.sin_port;
+    uint16_t bound_port = 0;
+    RGTP_ASSERT_OK(rgtp_socket_get_port(exposer_sock, &bound_port));
+    sa->sin_port = htons(bound_port);
 
     rgtp_surface_t* puller_surface = NULL;
     rgtp_error_t err = rgtp_pull_start(puller_sock, &server_addr,

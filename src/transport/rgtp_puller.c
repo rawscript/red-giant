@@ -143,6 +143,7 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     s->sock = sock;
     memcpy(s->exposure_id, exposure_id, 16);
     memcpy(s->merkle_root, m->merkle_root, 32);
+    memcpy(s->key,         m->aead_key,    32);    /* ← copy key from Manifest */
     memcpy(&s->peer, server, sizeof(struct sockaddr_storage));
     s->fec_enabled = (m->fec_n > 0 && m->fec_k > 0);
     s->fec_n       = m->fec_n;
@@ -193,7 +194,40 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
 
     ssize_t n = recvfrom(surface->sock->fd, (char*)recv_buf, sizeof(recv_buf), 0,
                           (struct sockaddr*)&from_addr, &from_len);
-    if (n <= 0) return RGTP_ERR_TIMEOUT;
+    if (n <= 0) {
+        /* Send NAK for up to 64 missing chunks so the exposer can retransmit */
+        uint32_t missing[64];
+        uint16_t missing_cnt = 0;
+        for (uint32_t i = surface->window_base;
+             i < surface->chunk_count && missing_cnt < 64; i++) {
+            if (!bitmap_test_bit(surface->recv_bitmap, i)) {
+                missing[missing_cnt++] = i;
+            }
+        }
+        if (missing_cnt > 0) {
+            rgtp_packet_t nak;
+            memset(&nak, 0, sizeof(nak));
+            nak.type = RGTP_PKT_NAK;
+            memcpy(nak.nak.exposure_id, surface->exposure_id, 16);
+            nak.nak.chunk_count = missing_cnt;
+            for (uint16_t i = 0; i < missing_cnt; i++) {
+                nak.nak.decoded_indices[i] = missing[i];
+            }
+            nak.nak.chunk_indices = nak.nak.decoded_indices;
+
+            uint8_t nak_buf[300];
+            size_t  nak_len = 0;
+            if (rgtp_serialize_packet(&nak, nak_buf, sizeof(nak_buf), &nak_len) == RGTP_OK) {
+                socklen_t peer_len = (surface->peer.ss_family == AF_INET)
+                                     ? sizeof(struct sockaddr_in)
+                                     : sizeof(struct sockaddr_in6);
+                sendto(surface->sock->fd, (const char*)nak_buf, (int)nak_len, 0,
+                       (const struct sockaddr*)&surface->peer, peer_len);
+                atomic_fetch_add(&surface->nak_sent, 1u);
+            }
+        }
+        return RGTP_ERR_TIMEOUT;
+    }
 
     /* ── Step 1: Parse packet type BEFORE touching buffer ─────────────── */
     rgtp_packet_t pkt;

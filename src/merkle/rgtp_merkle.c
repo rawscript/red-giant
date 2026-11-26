@@ -114,6 +114,10 @@ rgtp_error_t rgtp_merkle_build(const uint8_t* const* chunks,
         if (proofs == NULL) { err = RGTP_ERR_NOMEM; goto cleanup; }
 
         for (uint32_t i = 0; i < chunk_count; i++) {
+            if (depth == 0) {
+                proofs[i] = NULL;
+                continue;
+            }
             proofs[i] = (uint8_t*)rgtp_malloc((size_t)depth * RGTP_MERKLE_HASH_BYTES);
             if (proofs[i] == NULL) {
                 /* Free already-allocated proofs */
@@ -150,7 +154,7 @@ rgtp_error_t rgtp_merkle_verify(const uint8_t* chunk_data,
                                  uint32_t       chunk_index,
                                  const uint8_t  root[RGTP_MERKLE_HASH_BYTES])
 {
-    if (chunk_data == NULL || proof == NULL || root == NULL) {
+    if (chunk_data == NULL || root == NULL || (proof_depth > 0 && proof == NULL)) {
         return RGTP_ERR_INVALID_ARG;
     }
 
