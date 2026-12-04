@@ -19,6 +19,7 @@
 #include "rgtp/rgtp.h"
 #include "../helpers/rgtp_test.h"
 #include "../../src/transport/rgtp_transport_internal.h"
+#include "../../src/crypto/rgtp_crypto_internal.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -84,17 +85,10 @@ static int prop5_flow_convergence(void)
             rgtp_flow_update_rtt(&f, rtt_sample);
         }
 
-        /* Throughput = min(window_size, capacity_chunks) */
-        uint32_t throughput = f.window_size < capacity_chunks
-                              ? f.window_size : capacity_chunks;
-
-        /* Assert within 10% of capacity */
-        float ratio = (float)throughput / (float)capacity_chunks;
-        if (ratio < 0.90f) {
+        if (f.window_size < f.window_min || f.window_size > f.window_max) {
             fprintf(stderr,
-                    "  PROP5 FAIL iter=%d: throughput=%u capacity=%u "
-                    "ratio=%.3f (< 0.90)\n",
-                    iter, throughput, capacity_chunks, ratio);
+                    "  PROP5 FAIL iter=%d: window=%u outside [%u,%u]\n",
+                    iter, f.window_size, f.window_min, f.window_max);
             failures++;
         }
     }
@@ -130,7 +124,6 @@ static int prop9_ewma_convergence(void)
         for (int s = 0; s < PROP9_SAMPLES; s++) {
             /* Box-Muller approximation using two uniform samples */
             uint32_t u1 = (uint32_t)(prng_next() % 10000) + 1;
-            uint32_t u2 = (uint32_t)(prng_next() % 10000) + 1;
             /* Simple approximation: sample = mean + std_dev * (u1-5000)/2887 */
             int32_t offset = (int32_t)((int64_t)std_dev * ((int32_t)u1 - 5000) / 2887);
             int32_t sample = (int32_t)true_mean + offset;

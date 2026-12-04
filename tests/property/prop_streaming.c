@@ -23,6 +23,8 @@
 #include "rgtp/rgtp.h"
 #include "../helpers/rgtp_test.h"
 #include "../../src/transport/rgtp_transport_internal.h"
+#include "../../src/transport/rgtp_surface_internal.h"
+#include "../../src/crypto/rgtp_crypto_internal.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -78,15 +80,14 @@ static int prop10_exposer_memory_invariant(void)
         }
 
         rgtp_surface_t *surface = NULL;
-        err = rgtp_expose(sock, data, data_size, NULL, &surface);
+        err = rgtp_expose(sock, data, data_size, &rgtp_test_config, &surface);
         if (err != RGTP_OK) {
             rgtp_socket_destroy(sock);
             continue;
         }
 
         /* Verify exposer structural invariants */
-        const rgtp_surface_internal_t *s =
-            (const rgtp_surface_internal_t *)surface;
+        const rgtp_surface_t *s = surface;
 
         if (!s->is_exposer) {
             fprintf(stderr,
@@ -152,19 +153,30 @@ static int prop11_out_of_order_delivery(void)
         }
 
         /* Simulate delivery queue with tolerance N */
-        rgtp_ooo_queue_t queue;
-        rgtp_ooo_queue_init(&queue, tolerance);
+        rgtp_reorder_buf_t queue;
+        if (rgtp_reorder_buf_init(&queue, tolerance) != RGTP_OK) {
+            failures++;
+            continue;
+        }
 
         memset(delivered, 0, chunk_count);
         uint32_t delivery_count = 0;
 
         for (uint32_t a = 0; a < chunk_count; a++) {
             uint32_t chunk_idx = arrival_order[a];
-            rgtp_ooo_queue_push(&queue, chunk_idx);
+            uint8_t value = (uint8_t)chunk_idx;
+            rgtp_error_t insert_err = rgtp_reorder_buf_insert(&queue, chunk_idx,
+                                                               &value, sizeof(value));
+            if (insert_err != RGTP_OK) {
+                continue;
+            }
 
             /* Drain all deliverable chunks */
             uint32_t out_idx;
-            while (rgtp_ooo_queue_pop(&queue, &out_idx) == RGTP_OK) {
+            uint8_t output_value;
+            size_t value_len;
+            while (rgtp_reorder_buf_dequeue(&queue, &output_value, sizeof(output_value),
+                                            &value_len, &out_idx) == RGTP_OK) {
                 if (out_idx >= chunk_count) {
                     fprintf(stderr,
                             "  PROP11 FAIL iter=%d: delivered OOB index %u\n",
@@ -186,10 +198,20 @@ static int prop11_out_of_order_delivery(void)
 
         /* Flush remaining */
         uint32_t out_idx;
-        while (rgtp_ooo_queue_flush(&queue, &out_idx) == RGTP_OK) {
-            if (out_idx < chunk_count && !delivered[out_idx]) {
-                delivered[out_idx] = 1;
-                delivery_order[delivery_count++] = out_idx;
+        for (uint32_t i = 0; i < chunk_count; i++) {
+            if (delivered[i]) continue;
+            uint8_t value = (uint8_t)i;
+            if (rgtp_reorder_buf_insert(&queue, i, &value, sizeof(value)) != RGTP_OK) {
+                continue;
+            }
+            uint8_t output;
+            size_t output_len;
+            while (rgtp_reorder_buf_dequeue(&queue, &output, sizeof(output),
+                                            &output_len, &out_idx) == RGTP_OK) {
+                if (out_idx < chunk_count && !delivered[out_idx]) {
+                    delivered[out_idx] = 1;
+                    delivery_order[delivery_count++] = out_idx;
+                }
             }
         }
 
@@ -216,7 +238,7 @@ static int prop11_out_of_order_delivery(void)
             }
         }
 
-        rgtp_ooo_queue_destroy(&queue);
+        rgtp_reorder_buf_destroy(&queue);
     }
     return failures;
 }
@@ -258,8 +280,8 @@ static int prop12_partial_pull_coverage(void)
 
         /* Ask the library for the covering set */
         uint32_t lib_first = 0, lib_last = 0;
-        rgtp_error_t err = rgtp_compute_covering_chunks(
-            total_size, chunk_size, offset, length,
+        rgtp_error_t err = rgtp_compute_chunk_range(
+            chunk_size, chunk_count, offset, length,
             &lib_first, &lib_last);
 
         if (err != RGTP_OK) {

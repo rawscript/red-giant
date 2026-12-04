@@ -89,6 +89,11 @@ rgtp_error_t rgtp_expose(rgtp_socket_t*       sock,
     if (cfg && cfg->fec_enabled) {
         return RGTP_ERR_NOT_SUPPORTED;
     }
+#ifndef RGTP_ENABLE_SATELLITE
+    if (cfg && cfg->satellite_mode) {
+        return RGTP_ERR_NOT_SUPPORTED;
+    }
+#endif
 
     /* Determine chunk size */
     uint32_t chunk_size = cfg ? cfg->chunk_size : 0u;

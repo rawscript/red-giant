@@ -75,13 +75,14 @@ void rgtp_destroy_surface(rgtp_surface_t* surface)
     rgtp_zeroize(surface->key, sizeof(surface->key));
     rgtp_zeroize(surface->manifest_auth_key, sizeof(surface->manifest_auth_key));
     
-    /* Destroy satellite context if present */
+#ifdef RGTP_ENABLE_SATELLITE
     if (surface->sat_context) {
         rgtp_satellite_context_t* sat_ctx = (rgtp_satellite_context_t*)surface->sat_context;
         rgtp_satellite_destroy(sat_ctx);
         surface_free_ptr(surface, surface->sat_context);
         surface->sat_context = NULL;
     }
+#endif
 
     /* Free exposer chunk store */
     if (surface->chunks) {
@@ -278,7 +279,7 @@ rgtp_surface_t* rgtp_surface_alloc_exposer(const rgtp_config_t* cfg,
     rgtp_ratelimit_init(&s->ratelimit);
     rgtp_flow_init(&s->flow, cfg ? cfg->window_size : 64u);
     
-    /* Initialize satellite context if satellite mode enabled */
+#ifdef RGTP_ENABLE_SATELLITE
     if (cfg && cfg->satellite_mode) {
         rgtp_satellite_context_t* sat_ctx = (rgtp_satellite_context_t*)surface_malloc(s, sizeof(rgtp_satellite_context_t));
         if (!sat_ctx) goto fail;
@@ -291,6 +292,7 @@ rgtp_surface_t* rgtp_surface_alloc_exposer(const rgtp_config_t* cfg,
         
         s->sat_context = sat_ctx;
     }
+#endif
 
     return s;
 
@@ -335,7 +337,7 @@ rgtp_surface_t* rgtp_surface_alloc_puller(const rgtp_config_t* cfg,
     rgtp_replay_window_init(&s->replay);
     rgtp_flow_init(&s->flow, cfg ? cfg->window_size : 64u);
     
-    /* Initialize satellite context if satellite mode enabled */
+#ifdef RGTP_ENABLE_SATELLITE
     if (cfg && cfg->satellite_mode) {
         rgtp_satellite_context_t* sat_ctx = (rgtp_satellite_context_t*)surface_malloc(s, sizeof(rgtp_satellite_context_t));
         if (!sat_ctx) goto fail;
@@ -348,6 +350,7 @@ rgtp_surface_t* rgtp_surface_alloc_puller(const rgtp_config_t* cfg,
         
         s->sat_context = sat_ctx;
     }
+#endif
 
     return s;
 

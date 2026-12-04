@@ -89,7 +89,7 @@ def build_library(build_dir: Path, install_dir: Path, config: str = "Release",
         "-DRGTP_BUILD_TESTS=OFF",
         "-DRGTP_BUILD_EXAMPLES=OFF",
         "-DRGTP_BUILD_BINDINGS=OFF",
-        "-DRGTP_ENABLE_SATELLITE=ON",
+        "-DRGTP_ENABLE_SATELLITE=OFF",
     ] + platform_info.get("extra_cmake_args", [])
     
     # Add source directory

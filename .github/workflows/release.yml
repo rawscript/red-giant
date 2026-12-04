@@ -20,17 +20,21 @@ jobs:
           - os: ubuntu-22.04
             arch: x86_64
             artifact: librgtp-linux-x86_64
+            crypto: libsodium
           - os: ubuntu-22.04
             arch: aarch64
             artifact: librgtp-linux-aarch64
             cross: true
             toolchain: cmake/toolchains/aarch64-linux-gnu.cmake
+            crypto: openssl
           - os: macos-14
             arch: arm64
             artifact: librgtp-macos-arm64
+            crypto: libsodium
           - os: windows-2022
             arch: x86_64
             artifact: librgtp-windows-x86_64
+            crypto: openssl
 
     steps:
       - uses: actions/checkout@v4
@@ -44,18 +48,27 @@ jobs:
         if: matrix.os == 'ubuntu-22.04'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y cmake ninja-build libsodium-dev \
-            gcc-aarch64-linux-gnu || true
+          sudo apt-get install -y cmake ninja-build libsodium-dev libssl-dev \
+            gcc-aarch64-linux-gnu
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            sudo dpkg --add-architecture arm64
+            sudo apt-get update -qq
+            sudo apt-get install -y libssl-dev:arm64
+          fi
 
       - name: Install dependencies (macOS)
         if: startsWith(matrix.os, 'macos')
         run: brew install cmake ninja libsodium
 
+      - name: Install dependencies (Windows)
+        if: matrix.os == 'windows-2022'
+        run: choco install cmake ninja openssl --no-progress -y
+
       - name: Configure
         run: |
           cmake -B build-release -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DRGTP_CRYPTO_BACKEND=libsodium \
+            -DRGTP_CRYPTO_BACKEND=${{ matrix.crypto }} \
             -DRGTP_ENABLE_FEC=ON \
             -DRGTP_ENABLE_SIMD=ON \
             -DRGTP_BUILD_TESTS=OFF \
@@ -101,58 +114,6 @@ jobs:
           generate_release_notes: true
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
-
-  # ── Publish Node.js binding to npm ───────────────────────────────────
-  publish-npm:
-    name: Publish npm
-    needs: create-release
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          registry-url: 'https://registry.npmjs.org'
-
-      - name: Install and build
-        working-directory: bindings/node
-        run: |
-          npm install
-          npm run build
-
-      - name: Publish
-        working-directory: bindings/node
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-
-  # ── Publish Python binding to PyPI ───────────────────────────────────
-  publish-pypi:
-    name: Publish PyPI
-    needs: create-release
-    runs-on: ubuntu-22.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.11'
-
-      - name: Build wheel
-        working-directory: bindings/python
-        run: |
-          pip install build
-          python -m build
-
-      - name: Publish
-        working-directory: bindings/python
-        run: |
-          pip install twine
-          twine upload dist/*
-        env:
-          TWINE_USERNAME: __token__
-          TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}
 
   # ── Generate SBOM ─────────────────────────────────────────────────────
   sbom:

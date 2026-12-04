@@ -14,6 +14,7 @@
 #include "../helpers/rgtp_test.h"
 #include "../../src/wire/rgtp_wire_internal.h"
 #include "../../src/wire/rgtp_packet_types.h"
+#include "../../src/crypto/rgtp_crypto_internal.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -84,7 +85,7 @@ static void gen_chunk_data(rgtp_packet_t *pkt, uint32_t chunk_count)
     size_t plen = (size_t)(prng_next() % 64) + 1;
     prng_bytes(s_payload, plen);
     pkt->chunk_data.payload     = s_payload;
-    pkt->chunk_data.payload_len = plen;
+    pkt->chunk_data.payload_len = (uint16_t)plen;
 }
 
 static void gen_chunk_with_proof(rgtp_packet_t *pkt, uint32_t chunk_count)
@@ -100,7 +101,7 @@ static void gen_chunk_with_proof(rgtp_packet_t *pkt, uint32_t chunk_count)
     size_t plen = (size_t)(prng_next() % 32) + 1;
     prng_bytes(s_payload, plen);
     pkt->chunk_with_proof.payload     = s_payload;
-    pkt->chunk_with_proof.payload_len = plen;
+    pkt->chunk_with_proof.payload_len = (uint16_t)plen;
 }
 
 static void gen_fec_parity(rgtp_packet_t *pkt)
@@ -115,7 +116,7 @@ static void gen_fec_parity(rgtp_packet_t *pkt)
     size_t plen = (size_t)(prng_next() % 32) + 1;
     prng_bytes(s_payload, plen);
     pkt->fec_parity.payload     = s_payload;
-    pkt->fec_parity.payload_len = plen;
+    pkt->fec_parity.payload_len = (uint16_t)plen;
 }
 
 static void gen_nak(rgtp_packet_t *pkt, uint32_t chunk_count)

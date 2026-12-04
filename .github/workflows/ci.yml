@@ -105,7 +105,7 @@ jobs:
             libsodium-dev \
             libssl-dev \
             cppcheck \
-            clang-tidy-14 || true
+            clang-tidy-14
 
       - name: Install dependencies (macOS)
         if: startsWith(matrix.os, 'macos')
@@ -139,7 +139,7 @@ jobs:
 
       - name: Static analysis
         if: matrix.sanitizer == 'asan-ubsan' && startsWith(matrix.os, 'ubuntu')
-        run: cmake --build build --target analyze || true
+        run: cmake --build build --target analyze
 
   # ── ARM cross-compilation ─────────────────────────────────────────────
   cross-compile:
@@ -169,10 +169,18 @@ jobs:
 
       - name: Configure (cross)
         run: |
+          if [ "${{ matrix.target }}" = "aarch64-linux-gnu" ]; then
+            TARGET_ARCH=arm64
+          else
+            TARGET_ARCH=armhf
+          fi
+          sudo dpkg --add-architecture "$TARGET_ARCH"
+          sudo apt-get update -qq
+          sudo apt-get install -y "libssl-dev:$TARGET_ARCH"
           cmake -B build-cross -G Ninja \
             -DCMAKE_TOOLCHAIN_FILE=${{ matrix.toolchain }} \
             -DCMAKE_BUILD_TYPE=Release \
-            -DRGTP_CRYPTO_BACKEND=libsodium \
+            -DRGTP_CRYPTO_BACKEND=openssl \
             -DRGTP_BUILD_TESTS=OFF
 
       - name: Build (cross)
@@ -204,17 +212,18 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DRGTP_CRYPTO_BACKEND=libsodium \
             -DRGTP_BUILD_TESTS=ON \
-            -DCMAKE_C_FLAGS="-fsanitize=fuzzer,address,undefined"
+            -DRGTP_BUILD_FUZZ=ON \
+            -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
 
       - name: Build fuzz target
         run: cmake --build build-fuzz --target ${{ matrix.target }} --parallel
 
       - name: Run fuzz (60s)
         run: |
-          ./build-fuzz/tests/fuzz/${{ matrix.target }} \
+          ./build-fuzz/tests/${{ matrix.target }} \
             -max_total_time=60 \
             -max_len=65536 \
-            tests/fuzz/corpus/ || true
+            tests/fuzz/corpus/
 
   # ── Coverage gate ─────────────────────────────────────────────────────
   coverage:

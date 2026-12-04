@@ -17,6 +17,7 @@
 #include "rgtp/rgtp.h"
 #include "../helpers/rgtp_test.h"
 #include "../../src/transport/rgtp_transport_internal.h"
+#include "../../src/crypto/rgtp_crypto_internal.h"
 
 #include <string.h>
 #include <stdlib.h>

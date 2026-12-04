@@ -32,9 +32,7 @@
 #endif
 
 /* ── FEC forward declaration ────────────────────────────────────────────── */
-#if defined(RGTP_ENABLE_FEC)
 extern void gf256_init(void);
-#endif
 
 /* ── Platform once-init ─────────────────────────────────────────────────── */
 #ifdef _WIN32
@@ -79,9 +77,7 @@ static void do_init(void)
 #endif
 
     /* FEC table initialisation */
-#if defined(RGTP_ENABLE_FEC)
     gf256_init();
-#endif
 
 done:
     atomic_store(&s_init_result, result);

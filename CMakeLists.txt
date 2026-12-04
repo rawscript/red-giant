@@ -27,6 +27,7 @@ option(RGTP_BUILD_EXAMPLES "Build example programs" ON)
 option(RGTP_BUILD_BINDINGS "Build language bindings (Node.js, Python, Go)" OFF)
 option(RGTP_ENABLE_FEC "Build Reed-Solomon primitives" OFF)
 option(RGTP_ENABLE_SIMD "Enable SIMD optimizations" ON)
+option(RGTP_NATIVE_ARCH "Optimize for the build host CPU" OFF)
 option(RGTP_ENABLE_SATELLITE "Build satellite communications module" OFF)
 option(RGTP_ENABLE_RAW_ETHERNET "Enable raw Ethernet AF_PACKET transport (Linux)" OFF)
 option(RGTP_ENABLE_IOURING "Enable io_uring I/O backend (Linux 5.1+)" OFF)
@@ -41,7 +42,7 @@ set(RGTP_FUZZ_FLAGS "" CACHE STRING "Compiler flags for fuzz targets only")
 
 # Compiler flags
 if(MSVC)
-    add_compile_options(/W4)
+    add_compile_options(/W4 /experimental:c11atomics)
 else()
     set(CMAKE_C_FLAGS_DEBUG "-g -O0 -DDEBUG")
     set(CMAKE_C_FLAGS_RELEASE "-O3 -DNDEBUG")
@@ -50,10 +51,10 @@ else()
 endif()
 
 # SIMD support
-if(RGTP_ENABLE_SIMD AND NOT MSVC)
+if(RGTP_ENABLE_SIMD AND RGTP_NATIVE_ARCH AND NOT MSVC)
     include(CheckCCompilerFlag)
     check_c_compiler_flag(-march=native COMPILER_SUPPORTS_MARCH_NATIVE)
-    if(COMPILER_SUPPORTS_MARCH_NATIVE AND NOT APPLE)
+    if(COMPILER_SUPPORTS_MARCH_NATIVE AND NOT APPLE AND NOT CMAKE_CROSSCOMPILING)
         add_compile_options(-march=native)
     endif()
 endif()
@@ -232,7 +233,7 @@ endif()
 
 # Static analysis target
 add_custom_target(analyze
-    COMMAND cppcheck --enable=all --std=c17 ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include || true
+    COMMAND cppcheck --enable=all --std=c17 ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include
     COMMENT "Running static analysis tools..."
 )
 

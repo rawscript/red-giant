@@ -165,7 +165,7 @@ static void test_parse_truncated_header(void)
 /* ── Test: Length field exceeds buffer ──────────────────────────────────── */
 static void test_parse_length_exceeds_buffer(void)
 {
-    uint8_t buf[8] = {0x01, 0x01, 0x00, 0x64, 0,0,0,0};  /* Length=100, buf=8 */
+    uint8_t buf[8] = {0x02, 0x01, 0x00, 0x64, 0,0,0,0};
     rgtp_packet_t pkt;
     rgtp_error_t err = rgtp_parse_packet(buf, 8, UINT32_MAX, &pkt);
     RGTP_ASSERT(err == RGTP_ERR_TRUNCATED,
@@ -175,7 +175,7 @@ static void test_parse_length_exceeds_buffer(void)
 /* ── Test: Unknown packet type ──────────────────────────────────────────── */
 static void test_parse_unknown_type(void)
 {
-    uint8_t buf[8] = {0x01, 0xFF, 0x00, 0x08, 0,0,0,0};  /* Type=0xFF */
+    uint8_t buf[8] = {0x02, 0xFF, 0x00, 0x08, 0,0,0,0};
     rgtp_packet_t pkt;
     rgtp_error_t err = rgtp_parse_packet(buf, 8, UINT32_MAX, &pkt);
     RGTP_ASSERT(err == RGTP_ERR_INVALID_ARG,

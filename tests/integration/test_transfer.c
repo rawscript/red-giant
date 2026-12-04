@@ -58,7 +58,7 @@ static void run_transfer_test(size_t data_size, const char* test_name)
 
     /* Expose data */
     rgtp_surface_t* exposer_surface = NULL;
-    RGTP_ASSERT_OK(rgtp_expose(exposer_sock, src_data, data_size, NULL, &exposer_surface));
+    RGTP_ASSERT_OK(rgtp_expose(exposer_sock, src_data, data_size, &rgtp_test_config, &exposer_surface));
 
     /* Get exposure ID */
     uint8_t exposure_id[16];
@@ -84,7 +84,7 @@ static void run_transfer_test(size_t data_size, const char* test_name)
 
     rgtp_surface_t* puller_surface = NULL;
     rgtp_error_t err = rgtp_pull_start(puller_sock, &server_addr,
-                                        exposure_id, NULL, &puller_surface);
+                                        exposure_id, &rgtp_test_config, &puller_surface);
 
     if (err == RGTP_OK) {
         /* Poll exposer to serve manifest */
@@ -142,7 +142,7 @@ static void test_transfer_resume(void)
     RGTP_ASSERT_OK(rgtp_socket_create(NULL, &sock));
 
     rgtp_surface_t* surface = NULL;
-    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), NULL, &surface));
+    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), &rgtp_test_config, &surface));
 
     uint8_t id[16];
     RGTP_ASSERT_OK(rgtp_get_exposure_id(surface, id));
@@ -164,7 +164,7 @@ static void test_transfer_multi_puller_4(void)
     RGTP_ASSERT_OK(rgtp_socket_create(NULL, &sock));
 
     rgtp_surface_t* surface = NULL;
-    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), NULL, &surface));
+    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), &rgtp_test_config, &surface));
 
     /* Verify exposer is stateless: memory footprint doesn't grow with pullers */
     rgtp_stats_t stats;

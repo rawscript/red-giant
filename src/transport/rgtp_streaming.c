@@ -168,15 +168,6 @@ rgtp_error_t rgtp_compute_chunk_range(uint32_t  chunk_size,
  * Holds up to max_out_of_order chunks ahead of the lowest undelivered index.
  * Delivers each chunk to the application exactly once in near-sequential order.
  */
-typedef struct {
-    uint32_t  max_out_of_order;   /**< Maximum reorder depth */
-    uint32_t  next_deliver;       /**< Next chunk index to deliver */
-    uint32_t  capacity;           /**< Allocated slot count */
-    uint8_t** slots;              /**< Buffered plaintext chunks */
-    size_t*   slot_sizes;         /**< Sizes of buffered chunks */
-    uint8_t*  slot_valid;         /**< Bitmap: slot i is populated */
-} rgtp_reorder_buf_t;
-
 rgtp_error_t rgtp_reorder_buf_init(rgtp_reorder_buf_t* rb,
                                     uint32_t            max_out_of_order)
 {

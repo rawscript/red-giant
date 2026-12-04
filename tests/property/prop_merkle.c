@@ -14,6 +14,7 @@
 #include "rgtp/rgtp.h"
 #include "../helpers/rgtp_test.h"
 #include "../../src/merkle/rgtp_merkle_internal.h"
+#include "../../src/crypto/rgtp_crypto_internal.h"
 
 #include <string.h>
 #include <stdlib.h>
@@ -97,7 +98,7 @@ static int prop6_merkle_proof_verification(void)
         /* (b) Tampered proof must fail */
         if (depth > 0 && chunk_count > 0) {
             /* Copy proof[0] and flip one byte */
-            uint8_t bad_proof[depth * 32];
+            uint8_t bad_proof[32u * 32u];
             memcpy(bad_proof, proofs[0], depth * 32);
             bad_proof[0] ^= 0xFF;
 

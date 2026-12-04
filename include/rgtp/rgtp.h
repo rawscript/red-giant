@@ -25,6 +25,11 @@
 #  endif
 #  include <winsock2.h>
 #  include <ws2tcpip.h>
+#  include <BaseTsd.h>
+#  ifndef _SSIZE_T_DEFINED
+typedef SSIZE_T ssize_t;
+#    define _SSIZE_T_DEFINED
+#  endif
 #else
 #  include <sys/socket.h>   /* struct sockaddr_storage */
 #  include <netinet/in.h>

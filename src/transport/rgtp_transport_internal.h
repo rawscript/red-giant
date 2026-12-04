@@ -87,6 +87,34 @@ void rgtp_flow_on_ack(rgtp_flow_t* f);
 void rgtp_flow_update_fec(rgtp_flow_t* f);
 void rgtp_flow_record_pull(rgtp_flow_t* f, uint64_t now_us);
 
+typedef struct {
+    uint32_t  max_out_of_order;
+    uint32_t  next_deliver;
+    uint32_t  capacity;
+    uint8_t** slots;
+    size_t*   slot_sizes;
+    uint8_t*  slot_valid;
+} rgtp_reorder_buf_t;
+
+rgtp_error_t rgtp_reorder_buf_init(rgtp_reorder_buf_t* rb,
+                                    uint32_t            max_out_of_order);
+void rgtp_reorder_buf_destroy(rgtp_reorder_buf_t* rb);
+rgtp_error_t rgtp_reorder_buf_insert(rgtp_reorder_buf_t* rb,
+                                      uint32_t            chunk_index,
+                                      const uint8_t*      data,
+                                      size_t              len);
+rgtp_error_t rgtp_reorder_buf_dequeue(rgtp_reorder_buf_t* rb,
+                                       void*               buffer,
+                                       size_t              buf_size,
+                                       size_t*             out_len,
+                                       uint32_t*           out_index);
+rgtp_error_t rgtp_compute_chunk_range(uint32_t  chunk_size,
+                                       uint32_t  chunk_count,
+                                       uint64_t  offset,
+                                       uint64_t  length,
+                                       uint32_t* first_chunk,
+                                       uint32_t* last_chunk);
+
 #ifdef __cplusplus
 }
 #endif

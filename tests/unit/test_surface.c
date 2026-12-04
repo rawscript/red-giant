@@ -60,7 +60,7 @@ static void test_destroy_frees_all_memory(void)
 
     uint8_t data[1200] = {0};
     rgtp_surface_t* surface = NULL;
-    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), NULL, &surface));
+    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), &rgtp_test_config, &surface));
     RGTP_ASSERT(surface != NULL, "Surface must be non-NULL after expose");
 
     rgtp_destroy_surface(surface);
@@ -78,7 +78,7 @@ static void test_destroy_zeroizes_key(void)
 
     uint8_t data[64] = {0x42};
     rgtp_surface_t* surface = NULL;
-    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), NULL, &surface));
+    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), &rgtp_test_config, &surface));
 
     /* Peek at the key before destroy (internal access for test only) */
     uint8_t key_copy[32];
@@ -107,7 +107,7 @@ static void test_get_exposure_id(void)
 
     uint8_t data[64] = {0};
     rgtp_surface_t* surface = NULL;
-    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), NULL, &surface));
+    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), &rgtp_test_config, &surface));
 
     uint8_t id[16] = {0};
     RGTP_ASSERT_OK(rgtp_get_exposure_id(surface, id));

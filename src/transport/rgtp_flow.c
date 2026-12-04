@@ -71,7 +71,7 @@ void rgtp_flow_update_rtt(rgtp_flow_t* f, uint32_t sample_us)
 
     /* Check for congestion / recovery */
     if (f->rtt_baseline_us > 0) {
-        float ratio = (float)f->rtt_us / (float)f->rtt_baseline_us;
+        float ratio = (float)sample_us / (float)f->rtt_baseline_us;
 
         if (ratio > CONGESTION_RATIO) {
             rgtp_flow_on_congestion(f);

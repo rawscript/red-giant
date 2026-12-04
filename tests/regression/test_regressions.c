@@ -92,8 +92,8 @@ static void test_bug_05_static_locals(void)
     uint8_t data[64] = {0};
     rgtp_surface_t* s1 = NULL;
     rgtp_surface_t* s2 = NULL;
-    RGTP_ASSERT_OK(rgtp_expose(sock1, data, sizeof(data), NULL, &s1));
-    RGTP_ASSERT_OK(rgtp_expose(sock2, data, sizeof(data), NULL, &s2));
+    RGTP_ASSERT_OK(rgtp_expose(sock1, data, sizeof(data), &rgtp_test_config, &s1));
+    RGTP_ASSERT_OK(rgtp_expose(sock2, data, sizeof(data), &rgtp_test_config, &s2));
 
     /* Both surfaces must have independent state */
     uint8_t id1[16], id2[16];
@@ -189,7 +189,7 @@ static void test_bug_10_ignored_io_returns(void)
 
     uint8_t data[64] = {0};
     rgtp_surface_t* surface = NULL;
-    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), NULL, &surface));
+    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), &rgtp_test_config, &surface));
 
     /* Poll with 1ms timeout — should return RGTP_OK (no requests, not a crash) */
     rgtp_error_t err = rgtp_poll(surface, 1);

@@ -97,6 +97,9 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
         return RGTP_ERR_INVALID_ARG;
     }
     if (cfg == NULL || cfg->manifest_auth_key == NULL) return RGTP_ERR_INVALID_ARG;
+#ifndef RGTP_ENABLE_SATELLITE
+    if (cfg->satellite_mode) return RGTP_ERR_NOT_SUPPORTED;
+#endif
     *out_surface = NULL;
 
     int timeout_ms = cfg ? cfg->timeout_ms : 5000;

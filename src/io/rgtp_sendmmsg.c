@@ -80,7 +80,11 @@ int rgtp_sendmmsg_batch(int sockfd,
     /* Fallback: loop of sendto */
     int sent = 0;
     for (int i = 0; i < count; i++) {
+#ifdef _WIN32
+        int r = sendto(sockfd,
+#else
         ssize_t r = sendto(sockfd,
+#endif
                            (const char*)msgs[i].buf, (int)msgs[i].len, 0,
                            (const struct sockaddr*)msgs[i].addr,
                            msgs[i].addr_len);
@@ -139,7 +143,11 @@ int rgtp_recvmmsg_batch(int sockfd,
 
 #else
     /* Fallback: single recvfrom */
+#ifdef _WIN32
+    int r = recvfrom(sockfd,
+#else
     ssize_t r = recvfrom(sockfd,
+#endif
                           (char*)msgs[0].buf, (int)msgs[0].len, 0,
                           (struct sockaddr*)msgs[0].addr,
                           &msgs[0].addr_len);

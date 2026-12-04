@@ -24,7 +24,6 @@ static void test_gf256_init_tables(void)
 {
     /* gf_exp[gf_log[x]] == x for all x in 1..254 */
     for (int x = 1; x <= 254; x++) {
-        uint8_t recovered = gf_pow(2, (int)gf_log[x]);
         /* Use gf_mul(1, x) as a proxy: gf_exp[gf_log[x]] */
         uint8_t result = gf_mul((uint8_t)x, 1);
         RGTP_ASSERT(result == (uint8_t)x,

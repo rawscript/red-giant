@@ -115,6 +115,16 @@ struct rgtp_surface_s {
     void*            sat_context;
 };
 
+rgtp_surface_t* rgtp_surface_alloc_exposer(const rgtp_config_t* cfg,
+                                            uint32_t chunk_count,
+                                            uint32_t chunk_size,
+                                            uint64_t total_size);
+
+rgtp_surface_t* rgtp_surface_alloc_puller(const rgtp_config_t* cfg,
+                                           uint32_t chunk_count,
+                                           uint32_t chunk_size,
+                                           uint64_t total_size);
+
 /* struct rgtp_socket_s is defined in ../io/rgtp_io_internal.h */
 
 /* ── Embedded profile validation ───────────────────────────────────────── */
