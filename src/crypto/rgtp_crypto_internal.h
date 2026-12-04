@@ -46,6 +46,10 @@ rgtp_error_t rgtp_csprng_bytes(void* buf, size_t len);
  */
 rgtp_error_t rgtp_generate_exposure_id(uint8_t out_id[16]);
 
+rgtp_error_t rgtp_metadata_mac(const uint8_t key[RGTP_AEAD_KEY_BYTES],
+                                const uint8_t* data, size_t data_len,
+                                uint8_t out[32]);
+
 /* ── Nonce construction ─────────────────────────────────────────────────── */
 
 /**
@@ -59,6 +63,9 @@ rgtp_error_t rgtp_generate_exposure_id(uint8_t out_id[16]);
  *  - The key is never reused across Exposures.
  */
 void rgtp_build_nonce(uint32_t chunk_index, uint8_t nonce[RGTP_AEAD_NONCE_BYTES]);
+
+void rgtp_build_exposure_nonce(const uint8_t exposure_id[16], uint32_t chunk_index,
+                               uint8_t nonce[RGTP_AEAD_NONCE_BYTES]);
 
 /* ── AEAD encrypt / decrypt ─────────────────────────────────────────────── */
 
@@ -99,6 +106,16 @@ rgtp_error_t rgtp_decrypt_chunk(const uint8_t  key[RGTP_AEAD_KEY_BYTES],
                                  size_t         ct_len,
                                  uint8_t*       plaintext,
                                  size_t*        pt_len_out);
+
+rgtp_error_t rgtp_encrypt_exposure_chunk(const uint8_t key[RGTP_AEAD_KEY_BYTES],
+                                          const uint8_t exposure_id[16], uint32_t chunk_index,
+                                          const uint8_t* plaintext, size_t pt_len,
+                                          uint8_t* ciphertext, size_t* ct_len_out);
+
+rgtp_error_t rgtp_decrypt_exposure_chunk(const uint8_t key[RGTP_AEAD_KEY_BYTES],
+                                          const uint8_t exposure_id[16], uint32_t chunk_index,
+                                          const uint8_t* ciphertext, size_t ct_len,
+                                          uint8_t* plaintext, size_t* pt_len_out);
 
 #ifdef __cplusplus
 }

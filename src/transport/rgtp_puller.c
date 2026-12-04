@@ -67,6 +67,24 @@ static inline int bitmap_test_bit(const uint8_t* bm, uint32_t idx)
     return (bm[idx / 8u] >> (idx % 8u)) & 1u;
 }
 
+static int tag_equal(const uint8_t* left, const uint8_t* right, size_t len)
+{
+    uint8_t diff = 0;
+    for (size_t i = 0; i < len; i++) diff |= left[i] ^ right[i];
+    return diff == 0;
+}
+
+static rgtp_error_t authenticate_pull_request(rgtp_packet_t* request,
+                                              const uint8_t key[32],
+                                              uint8_t buffer[72], size_t* out_len)
+{
+    rgtp_error_t err = rgtp_serialize_packet(request, buffer, 72, out_len);
+    if (err != RGTP_OK) return err;
+    err = rgtp_metadata_mac(key, buffer, 40, request->pull_request.auth_tag);
+    if (err != RGTP_OK) return err;
+    return rgtp_serialize_packet(request, buffer, 72, out_len);
+}
+
 /* ── rgtp_pull_start ────────────────────────────────────────────────────── */
 
 rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
@@ -78,6 +96,7 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     if (sock == NULL || server == NULL || exposure_id == NULL || out_surface == NULL) {
         return RGTP_ERR_INVALID_ARG;
     }
+    if (cfg == NULL || cfg->manifest_auth_key == NULL) return RGTP_ERR_INVALID_ARG;
     *out_surface = NULL;
 
     int timeout_ms = cfg ? cfg->timeout_ms : 5000;
@@ -85,17 +104,20 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
 
     /* Build and send Pull_Request */
     rgtp_packet_t req;
+    memset(&req, 0, sizeof(req));
     req.type = RGTP_PKT_PULL_REQUEST;
     memcpy(req.pull_request.exposure_id, exposure_id, 16);
     req.pull_request.window_size   = cfg ? cfg->window_size : 64u;
+    req.pull_request.start_chunk   = 0;
     req.pull_request.loss_rate_q16 = 0;
     req.pull_request.flags         = RGTP_PULL_FLAG_WANT_PROOF;
     req.pull_request.version_min   = RGTP_PROTOCOL_VERSION;
     req.pull_request.version_max   = RGTP_PROTOCOL_VERSION;
 
-    uint8_t send_buf[64];
+    uint8_t send_buf[72];
     size_t  send_len = 0;
-    rgtp_error_t err = rgtp_serialize_packet(&req, send_buf, sizeof(send_buf), &send_len);
+    rgtp_error_t err = authenticate_pull_request(&req, cfg->manifest_auth_key,
+                                                 send_buf, &send_len);
     if (err != RGTP_OK) return err;
 
     socklen_t server_len = (server->ss_family == AF_INET)
@@ -134,6 +156,20 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     const rgtp_manifest_t* m = &manifest_pkt.manifest;
     if (memcmp(m->exposure_id, exposure_id, 16) != 0) return RGTP_ERR_INVALID_ARG;
     if (m->chunk_count == 0 || m->chunk_size == 0) return RGTP_ERR_INVALID_ARG;
+    if (cfg == NULL || cfg->manifest_auth_key == NULL) return RGTP_ERR_INVALID_ARG;
+    uint8_t expected_tag[32];
+    err = rgtp_metadata_mac(cfg->manifest_auth_key, recv_buf, 72, expected_tag);
+    if (err != RGTP_OK || !tag_equal(expected_tag, m->auth_tag, sizeof(expected_tag))) {
+        return RGTP_ERR_AUTH_FAIL;
+    }
+    bool encrypted = (m->flags & RGTP_MANIFEST_FLAG_ENCRYPTED) != 0;
+    if (encrypted && (!cfg || cfg->aead_key == NULL ||
+                      cfg->encryption_mode == RGTP_ENCRYPTION_DISABLED)) {
+        return RGTP_ERR_INVALID_ARG;
+    }
+    if (!encrypted && cfg && cfg->encryption_mode == RGTP_ENCRYPTION_REQUIRED) {
+        return RGTP_ERR_INVALID_ARG;
+    }
 
     /* Allocate puller surface */
     rgtp_surface_t* s = rgtp_surface_alloc_puller(cfg, m->chunk_count,
@@ -143,7 +179,13 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     s->sock = sock;
     memcpy(s->exposure_id, exposure_id, 16);
     memcpy(s->merkle_root, m->merkle_root, 32);
-    memcpy(s->key,         m->aead_key,    32);    /* ← copy key from Manifest */
+    s->encryption_enabled = encrypted;
+    if (encrypted) {
+        memcpy(s->key, cfg->aead_key, RGTP_AEAD_KEY_BYTES);
+        s->config.aead_key = NULL;
+    }
+    memcpy(s->manifest_auth_key, cfg->manifest_auth_key, sizeof(s->manifest_auth_key));
+    s->config.manifest_auth_key = NULL;
     memcpy(&s->peer, server, sizeof(struct sockaddr_storage));
     s->fec_enabled = (m->fec_n > 0 && m->fec_k > 0);
     s->fec_n       = m->fec_n;
@@ -209,7 +251,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
             memset(&nak, 0, sizeof(nak));
             nak.type = RGTP_PKT_NAK;
             memcpy(nak.nak.exposure_id, surface->exposure_id, 16);
-            nak.nak.chunk_count = missing_cnt;
+            nak.nak.nak_count = missing_cnt;
             for (uint16_t i = 0; i < missing_cnt; i++) {
                 nak.nak.decoded_indices[i] = missing[i];
             }
@@ -217,7 +259,10 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
 
             uint8_t nak_buf[300];
             size_t  nak_len = 0;
-            if (rgtp_serialize_packet(&nak, nak_buf, sizeof(nak_buf), &nak_len) == RGTP_OK) {
+            if (rgtp_serialize_packet(&nak, nak_buf, sizeof(nak_buf), &nak_len) == RGTP_OK &&
+                rgtp_metadata_mac(surface->manifest_auth_key, nak_buf, nak_len - 32u,
+                                  nak.nak.auth_tag) == RGTP_OK &&
+                rgtp_serialize_packet(&nak, nak_buf, sizeof(nak_buf), &nak_len) == RGTP_OK) {
                 socklen_t peer_len = (surface->peer.ss_family == AF_INET)
                                      ? sizeof(struct sockaddr_in)
                                      : sizeof(struct sockaddr_in6);
@@ -268,15 +313,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         return RGTP_ERR_INVALID_ARG;
     }
 
-    /* ── Step 2: Anti-replay check ─────────────────────────────────────── */
-    rgtp_replay_result_t replay = rgtp_replay_check_and_set(&surface->replay,
-                                                              chunk_index);
-    if (replay != RGTP_REPLAY_ACCEPT) {
-        return RGTP_ERR_INVALID_ARG;   /* duplicate or too old */
-    }
-
-    /* ── Step 3: AEAD decrypt — tag verified BEFORE writing to buffer ──── */
-    if (ct_len < RGTP_AEAD_TAG_BYTES) {
+    if (surface->encryption_enabled && ct_len < RGTP_AEAD_TAG_BYTES) {
         return RGTP_ERR_TRUNCATED;
     }
 
@@ -286,13 +323,18 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
     if (!pt_tmp) return RGTP_ERR_NOMEM;
 
     size_t pt_len = 0;
-    err = rgtp_decrypt_chunk(surface->key, chunk_index,
-                              ct_payload, ct_len,
-                              pt_tmp, &pt_len);
-    if (err != RGTP_OK) {
-        rgtp_free(pt_tmp);
-        atomic_fetch_add(&surface->auth_failures, 1u);
-        return RGTP_ERR_AUTH_FAIL;
+    if (surface->encryption_enabled) {
+        err = rgtp_decrypt_exposure_chunk(surface->key, surface->exposure_id, chunk_index,
+                                 ct_payload, ct_len,
+                                 pt_tmp, &pt_len);
+        if (err != RGTP_OK) {
+            rgtp_free(pt_tmp);
+            atomic_fetch_add(&surface->auth_failures, 1u);
+            return RGTP_ERR_AUTH_FAIL;
+        }
+    } else {
+        memcpy(pt_tmp, ct_payload, ct_len);
+        pt_len = ct_len;
     }
 
     /* ── Step 4: Merkle proof verification ─────────────────────────────── */
@@ -304,6 +346,13 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
             rgtp_free(pt_tmp);
             return RGTP_ERR_MERKLE_FAIL;
         }
+    }
+
+    rgtp_replay_result_t replay = rgtp_replay_check_and_set(&surface->replay,
+                                                              chunk_index);
+    if (replay != RGTP_REPLAY_ACCEPT) {
+        rgtp_free(pt_tmp);
+        return RGTP_ERR_INVALID_ARG;
     }
 
     /* ── Step 5: Copy plaintext to caller buffer ────────────────────────── */
@@ -319,6 +368,36 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         bitmap_set_bit(surface->recv_bitmap, chunk_index);
         surface->chunks_received++;
         atomic_fetch_add(&surface->bytes_received, pt_len);
+    }
+
+    while (surface->window_base < surface->chunk_count &&
+           bitmap_test_bit(surface->recv_bitmap, surface->window_base)) {
+        surface->window_base++;
+    }
+    uint32_t request_window = surface->config.window_size;
+    if (request_window == 0) request_window = 64u;
+    if (surface->window_base < surface->chunk_count &&
+        surface->window_base > 0 && surface->window_base % request_window == 0) {
+        rgtp_packet_t request;
+        memset(&request, 0, sizeof(request));
+        request.type = RGTP_PKT_PULL_REQUEST;
+        memcpy(request.pull_request.exposure_id, surface->exposure_id, 16);
+        request.pull_request.window_size = request_window;
+        request.pull_request.start_chunk = surface->window_base;
+        request.pull_request.flags = RGTP_PULL_FLAG_WANT_PROOF;
+        request.pull_request.version_min = RGTP_PROTOCOL_VERSION;
+        request.pull_request.version_max = RGTP_PROTOCOL_VERSION;
+        uint8_t request_buf[72];
+        size_t request_len = 0;
+        if (authenticate_pull_request(&request, surface->manifest_auth_key, request_buf,
+                                      &request_len) == RGTP_OK) {
+            socklen_t peer_len = surface->peer.ss_family == AF_INET
+                               ? sizeof(struct sockaddr_in)
+                               : sizeof(struct sockaddr_in6);
+            (void)sendto(surface->sock->fd, (const char*)request_buf,
+                         (int)request_len, 0,
+                         (const struct sockaddr*)&surface->peer, peer_len);
+        }
     }
 
     /* ── Step 7: Update RTT estimate ────────────────────────────────────── */

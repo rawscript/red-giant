@@ -54,6 +54,12 @@ static uint64_t now_us(void)
 #endif
 }
 
+static void* exposer_alloc(rgtp_surface_t* surface, size_t size)
+{
+    if (surface->alloc.alloc) return surface->alloc.alloc(size, surface->alloc.ctx);
+    return rgtp_malloc(size);
+}
+
 /* rgtp_socket_create / rgtp_socket_destroy live in src/io/rgtp_socket.c */
 
 /* ── rgtp_expose ────────────────────────────────────────────────────────── */
@@ -69,10 +75,28 @@ rgtp_error_t rgtp_expose(rgtp_socket_t*       sock,
     }
     *out_surface = NULL;
 
+    if (cfg && cfg->encryption_mode != RGTP_ENCRYPTION_REQUIRED &&
+        cfg->encryption_mode != RGTP_ENCRYPTION_DISABLED) {
+        return RGTP_ERR_INVALID_ARG;
+    }
+    const bool encryption_enabled = !cfg || cfg->encryption_mode == RGTP_ENCRYPTION_REQUIRED;
+    if (encryption_enabled && (!cfg || cfg->aead_key == NULL)) {
+        return RGTP_ERR_INVALID_ARG;
+    }
+    if (cfg == NULL || cfg->manifest_auth_key == NULL) {
+        return RGTP_ERR_INVALID_ARG;
+    }
+    if (cfg && cfg->fec_enabled) {
+        return RGTP_ERR_NOT_SUPPORTED;
+    }
+
     /* Determine chunk size */
     uint32_t chunk_size = cfg ? cfg->chunk_size : 0u;
     if (chunk_size == 0) {
         chunk_size = RGTP_DEFAULT_CHUNK_SIZE_UDP;
+    }
+    if (chunk_size > UINT16_MAX - RGTP_AEAD_TAG_BYTES) {
+        return RGTP_ERR_INVALID_ARG;
     }
 
     /* Calculate chunk count with overflow-safe arithmetic */
@@ -87,6 +111,10 @@ rgtp_error_t rgtp_expose(rgtp_socket_t*       sock,
     uint32_t chunk_count = (uint32_t)chunk_count64;
     
     if (chunk_count == 0) return RGTP_ERR_INVALID_ARG;
+    if ((size_t)chunk_count > SIZE_MAX / sizeof(uint8_t*) ||
+        (size_t)chunk_count > SIZE_MAX / sizeof(size_t)) {
+        return RGTP_ERR_INVALID_ARG;
+    }
 
     /* Validate embedded mode constraints (if enabled) */
     rgtp_error_t err = rgtp_embedded_validate_exposure((uint64_t)size, chunk_count);
@@ -105,9 +133,13 @@ rgtp_error_t rgtp_expose(rgtp_socket_t*       sock,
     err = rgtp_generate_exposure_id(s->exposure_id);
     if (err != RGTP_OK) goto fail;
 
-    /* Step 2: Generate AEAD key */
-    err = rgtp_csprng_bytes(s->key, RGTP_AEAD_KEY_BYTES);
-    if (err != RGTP_OK) goto fail;
+    s->encryption_enabled = encryption_enabled;
+    if (encryption_enabled) {
+        memcpy(s->key, cfg->aead_key, RGTP_AEAD_KEY_BYTES);
+        s->config.aead_key = NULL;
+    }
+    memcpy(s->manifest_auth_key, cfg->manifest_auth_key, sizeof(s->manifest_auth_key));
+    s->config.manifest_auth_key = NULL;
 
     /* Step 3: Pre-encrypt all chunks */
     {
@@ -118,23 +150,27 @@ rgtp_error_t rgtp_expose(rgtp_socket_t*       sock,
                 pt_len = size - (size_t)i * chunk_size;
             }
 
-            /* Allocate ciphertext buffer: plaintext + AEAD tag */
-            size_t ct_max = pt_len + RGTP_AEAD_TAG_BYTES;
-            s->chunks[i] = (uint8_t*)rgtp_malloc(ct_max);
+            size_t ct_max = pt_len + (encryption_enabled ? RGTP_AEAD_TAG_BYTES : 0u);
+            s->chunks[i] = (uint8_t*)exposer_alloc(s, ct_max);
             if (!s->chunks[i]) { err = RGTP_ERR_NOMEM; goto fail; }
 
-            err = rgtp_encrypt_chunk(s->key, i,
-                                     src + (size_t)i * chunk_size, pt_len,
-                                     s->chunks[i], &s->chunk_sizes[i]);
-            if (err != RGTP_OK) goto fail;
+            if (encryption_enabled) {
+                err = rgtp_encrypt_exposure_chunk(s->key, s->exposure_id, i,
+                                         src + (size_t)i * chunk_size, pt_len,
+                                         s->chunks[i], &s->chunk_sizes[i]);
+                if (err != RGTP_OK) goto fail;
+            } else {
+                memcpy(s->chunks[i], src + (size_t)i * chunk_size, pt_len);
+                s->chunk_sizes[i] = pt_len;
+            }
         }
     }
 
     /* Step 4: Build Merkle tree over plaintext chunks */
     {
         /* Build array of plaintext chunk pointers for Merkle */
-        const uint8_t** pt_ptrs  = (const uint8_t**)rgtp_malloc(chunk_count * sizeof(uint8_t*));
-        size_t*         pt_sizes = (size_t*)rgtp_malloc(chunk_count * sizeof(size_t));
+        const uint8_t** pt_ptrs  = (const uint8_t**)rgtp_malloc((size_t)chunk_count * sizeof(uint8_t*));
+        size_t*         pt_sizes = (size_t*)rgtp_malloc((size_t)chunk_count * sizeof(size_t));
         if (!pt_ptrs || !pt_sizes) {
             rgtp_free((void*)pt_ptrs);
             rgtp_free(pt_sizes);
@@ -157,14 +193,6 @@ rgtp_error_t rgtp_expose(rgtp_socket_t*       sock,
         rgtp_free((void*)pt_ptrs);
         rgtp_free(pt_sizes);
         if (err != RGTP_OK) goto fail;
-    }
-
-    /* Step 5: FEC parity (if enabled) — placeholder for full FEC integration */
-    if (cfg && cfg->fec_enabled && cfg->fec_k > 0 && cfg->fec_n > cfg->fec_k) {
-        s->fec_enabled = true;
-        s->fec_k       = cfg->fec_k;
-        s->fec_n       = cfg->fec_n;
-        /* Full FEC parity generation is handled in rgtp_rs_encode.c */
     }
 
     s->state = RGTP_SURFACE_ACTIVE;
@@ -230,6 +258,31 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
         return RGTP_OK;   /* ignore unexpected packet types on exposer */
     }
 
+    if (pkt.type == RGTP_PKT_PULL_REQUEST) {
+        uint8_t expected_tag[32];
+        if (rgtp_metadata_mac(surface->manifest_auth_key, recv_buf, 40, expected_tag) != RGTP_OK) {
+            return RGTP_OK;
+        }
+        uint8_t tag_diff = 0;
+        for (size_t i = 0; i < sizeof(expected_tag); i++) {
+            tag_diff |= expected_tag[i] ^ pkt.pull_request.auth_tag[i];
+        }
+        if (tag_diff != 0) return RGTP_OK;
+    }
+    if (pkt.type == RGTP_PKT_NAK) {
+        uint8_t expected_tag[32];
+        if ((size_t)n < sizeof(expected_tag) ||
+            rgtp_metadata_mac(surface->manifest_auth_key, recv_buf,
+                              (size_t)n - sizeof(expected_tag), expected_tag) != RGTP_OK) {
+            return RGTP_OK;
+        }
+        uint8_t tag_diff = 0;
+        for (size_t i = 0; i < sizeof(expected_tag); i++) {
+            tag_diff |= expected_tag[i] ^ pkt.nak.auth_tag[i];
+        }
+        if (tag_diff != 0) return RGTP_OK;
+    }
+
     const uint8_t* req_exposure_id = (pkt.type == RGTP_PKT_PULL_REQUEST)
                                      ? pkt.pull_request.exposure_id
                                      : pkt.nak.exposure_id;
@@ -254,7 +307,7 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
     rgtp_flow_record_pull(&surface->flow, now_us());
 
     if (pkt.type == RGTP_PKT_NAK) {
-        uint16_t nak_count = pkt.nak.chunk_count;
+        uint16_t nak_count = pkt.nak.nak_count;
         for (uint16_t i = 0; i < nak_count; i++) {
             uint32_t idx = pkt.nak.chunk_indices[i];
             if (idx >= surface->chunk_count || !surface->chunks[idx]) continue;
@@ -290,22 +343,27 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
     /* Send Manifest first (always — stateless exposer sends it on every pull) */
     {
         rgtp_packet_t manifest_pkt;
+        memset(&manifest_pkt, 0, sizeof(manifest_pkt));
         manifest_pkt.type = RGTP_PKT_MANIFEST;
         memcpy(manifest_pkt.manifest.exposure_id, surface->exposure_id, 16);
         manifest_pkt.manifest.total_size  = surface->total_size;
         manifest_pkt.manifest.chunk_count = surface->chunk_count;
         manifest_pkt.manifest.chunk_size  = surface->chunk_size;
         memcpy(manifest_pkt.manifest.merkle_root, surface->merkle_root, 32);
-        memcpy(manifest_pkt.manifest.aead_key,    surface->key,         32);
         manifest_pkt.manifest.fec_n = surface->fec_n;
         manifest_pkt.manifest.fec_k = surface->fec_k;
-        manifest_pkt.manifest.flags = 0;
+        manifest_pkt.manifest.flags = surface->encryption_enabled ? RGTP_MANIFEST_FLAG_ENCRYPTED : 0;
 
         size_t manifest_len = 0;
         if (rgtp_serialize_packet(&manifest_pkt, send_buf, sizeof(send_buf),
                                    &manifest_len) == RGTP_OK) {
-            sendto(surface->sock->fd, (const char*)send_buf, (int)manifest_len, 0,
-                   (const struct sockaddr*)&peer_addr, peer_len);
+            if (rgtp_metadata_mac(surface->manifest_auth_key, send_buf, 72,
+                                  manifest_pkt.manifest.auth_tag) == RGTP_OK &&
+                rgtp_serialize_packet(&manifest_pkt, send_buf, sizeof(send_buf),
+                                      &manifest_len) == RGTP_OK) {
+                sendto(surface->sock->fd, (const char*)send_buf, (int)manifest_len, 0,
+                       (const struct sockaddr*)&peer_addr, peer_len);
+            }
         }
     }
 
@@ -316,13 +374,16 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
 
     bool want_proof = (pkt.pull_request.flags & RGTP_PULL_FLAG_WANT_PROOF) != 0;
 
+    uint32_t start_chunk = pkt.pull_request.start_chunk;
+    if (start_chunk >= surface->chunk_count) return RGTP_OK;
     for (uint32_t w = 0; w < window_size; w++) {
         /* The pull request window_size encodes "I want the next N chunks
          * starting from the first unreceived chunk" — for a stateless exposer
          * we serve chunk indices 0..window_size-1 on the first request.
          * In a real deployment the puller would send specific chunk indices;
          * this simplified version serves sequentially. */
-        uint32_t idx = w;
+        uint32_t idx = start_chunk + w;
+        if (idx < start_chunk) break;
         if (idx >= surface->chunk_count) break;
         if (!surface->chunks[idx]) continue;
 

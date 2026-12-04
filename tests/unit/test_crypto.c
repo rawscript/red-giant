@@ -181,6 +181,34 @@ static void test_auth_fail_on_wrong_nonce(void)
                 "Wrong chunk index (nonce) must return RGTP_ERR_AUTH_FAIL");
 }
 
+static void test_exposure_nonce_domain_separation(void)
+{
+    uint8_t key[32] = {0x31};
+    uint8_t id_a[16] = {0x41};
+    uint8_t id_b[16] = {0x42};
+    uint8_t pt[8] = {1,2,3,4,5,6,7,8};
+    uint8_t ct_a[8 + RGTP_AEAD_TAG_BYTES];
+    uint8_t ct_b[8 + RGTP_AEAD_TAG_BYTES];
+    uint8_t out[8];
+    size_t ct_a_len = 0;
+    size_t ct_b_len = 0;
+    size_t out_len = 0;
+
+    RGTP_ASSERT_OK(rgtp_encrypt_exposure_chunk(key, id_a, 0, pt, sizeof(pt),
+                                                ct_a, &ct_a_len));
+    RGTP_ASSERT_OK(rgtp_encrypt_exposure_chunk(key, id_b, 0, pt, sizeof(pt),
+                                                ct_b, &ct_b_len));
+    RGTP_ASSERT(memcmp(ct_a, ct_b, ct_a_len) != 0,
+                "Distinct exposure IDs must produce distinct ciphertext");
+    RGTP_ASSERT_OK(rgtp_decrypt_exposure_chunk(key, id_a, 0, ct_a, ct_a_len,
+                                                out, &out_len));
+    RGTP_ASSERT(memcmp(out, pt, sizeof(pt)) == 0,
+                "Matching exposure ID must decrypt ciphertext");
+    RGTP_ASSERT(rgtp_decrypt_exposure_chunk(key, id_b, 0, ct_a, ct_a_len,
+                                             out, &out_len) == RGTP_ERR_AUTH_FAIL,
+                "Different exposure ID must fail authentication");
+}
+
 /* ── Test: rgtp_init() is idempotent ────────────────────────────────────── */
 static void test_sodium_init_called_once(void)
 {
@@ -203,6 +231,7 @@ int main(void)
     RGTP_RUN_TEST(test_auth_fail_on_tampered_ciphertext);
     RGTP_RUN_TEST(test_auth_fail_on_wrong_key);
     RGTP_RUN_TEST(test_auth_fail_on_wrong_nonce);
+    RGTP_RUN_TEST(test_exposure_nonce_domain_separation);
     RGTP_RUN_TEST(test_sodium_init_called_once);
 
     RGTP_PRINT_RESULTS();

@@ -30,7 +30,7 @@ Optional:
 ```bash
 cmake -B build \
   -DRGTP_CRYPTO_BACKEND=libsodium \   # or: openssl
-  -DRGTP_ENABLE_FEC=ON \
+  -DRGTP_ENABLE_FEC=OFF \
   -DRGTP_ENABLE_SATELLITE=ON \
   -DRGTP_ENABLE_RAW_ETHERNET=OFF \
   -DRGTP_ENABLE_IOURING=OFF \
@@ -87,11 +87,11 @@ cmake --build build --target analyze
 | Option | Default | Description |
 |--------|---------|-------------|
 | `RGTP_CRYPTO_BACKEND` | `libsodium` | Crypto backend: `libsodium` or `openssl` |
-| `RGTP_ENABLE_FEC` | `OFF` | Enable Reed-Solomon FEC subsystem |
+| `RGTP_ENABLE_FEC` | `OFF` | Build Reed-Solomon primitives; transfer FEC is unavailable |
 | `RGTP_ENABLE_RAW_ETHERNET` | `OFF` | Enable `AF_PACKET` raw Ethernet mode |
 | `RGTP_ENABLE_IOURING` | `OFF` | Enable io_uring I/O backend (Linux 5.1+) |
 | `RGTP_ENABLE_SIMD` | `ON` | Enable SSE4.2/AVX2/NEON acceleration |
-| `RGTP_ENABLE_SATELLITE` | `ON` | Enable satellite communications with CCSDS |
+| `RGTP_ENABLE_SATELLITE` | `OFF` | Experimental satellite module; not for mission operations |
 | `RGTP_BUILD_TESTS` | `OFF` | Build and register tests with CTest |
 | `RGTP_BUILD_EXAMPLES` | `OFF` | Build example programs |
 | `RGTP_BUILD_BINDINGS` | `OFF` | Build language bindings |

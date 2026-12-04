@@ -53,6 +53,8 @@ struct rgtp_surface_s {
 
     /* ── Crypto ────────────────────────────────────────────────────────── */
     uint8_t          key[32];             /* AEAD key — zeroized on destroy */
+    uint8_t          manifest_auth_key[32];
+    bool             encryption_enabled;
     uint8_t          merkle_root[32];     /* BLAKE2b-256 or SHA-256 root */
 
     /* ── Immutable chunk store (exposer only) ──────────────────────────── */

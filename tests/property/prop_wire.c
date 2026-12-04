@@ -48,10 +48,12 @@ static void gen_pull_request(rgtp_packet_t *pkt)
     pkt->type = RGTP_PKT_PULL_REQUEST;
     prng_bytes(pkt->pull_request.exposure_id, 16);
     pkt->pull_request.window_size   = (uint32_t)(prng_next() & 0xFFFF) + 1;
+    pkt->pull_request.start_chunk   = (uint32_t)(prng_next() & 0xFFFF);
     pkt->pull_request.loss_rate_q16 = (uint32_t)(prng_next() & 0xFFFF);
     pkt->pull_request.flags         = (uint32_t)(prng_next() & 0x3);
-    pkt->pull_request.version_min   = 1;
-    pkt->pull_request.version_max   = 1;
+    pkt->pull_request.version_min   = RGTP_PROTOCOL_VERSION;
+    pkt->pull_request.version_max   = RGTP_PROTOCOL_VERSION;
+    prng_bytes(pkt->pull_request.auth_tag, 32);
 }
 
 static void gen_manifest(rgtp_packet_t *pkt)
@@ -63,6 +65,7 @@ static void gen_manifest(rgtp_packet_t *pkt)
     pkt->manifest.chunk_count = (uint32_t)(prng_next() % 1000) + 1;
     pkt->manifest.chunk_size  = 1200;
     prng_bytes(pkt->manifest.merkle_root, 32);
+    prng_bytes(pkt->manifest.auth_tag, 32);
     pkt->manifest.fec_n = 255;
     pkt->manifest.fec_k = 223;
 }
@@ -126,6 +129,7 @@ static void gen_nak(rgtp_packet_t *pkt, uint32_t chunk_count)
     }
     pkt->nak.nak_count     = count;
     pkt->nak.chunk_indices = s_nak_indices;
+    prng_bytes(pkt->nak.auth_tag, 32);
 }
 
 static void gen_rate_report(rgtp_packet_t *pkt)
@@ -157,10 +161,12 @@ static int packets_equivalent(const rgtp_packet_t *a, const rgtp_packet_t *b)
         return memcmp(a->pull_request.exposure_id,
                       b->pull_request.exposure_id, 16) == 0
             && a->pull_request.window_size   == b->pull_request.window_size
+            && a->pull_request.start_chunk   == b->pull_request.start_chunk
             && a->pull_request.loss_rate_q16 == b->pull_request.loss_rate_q16
             && a->pull_request.flags         == b->pull_request.flags
             && a->pull_request.version_min   == b->pull_request.version_min
-            && a->pull_request.version_max   == b->pull_request.version_max;
+            && a->pull_request.version_max   == b->pull_request.version_max
+            && memcmp(a->pull_request.auth_tag, b->pull_request.auth_tag, 32) == 0;
     case RGTP_PKT_MANIFEST:
         return memcmp(a->manifest.exposure_id,
                       b->manifest.exposure_id, 16) == 0
@@ -170,7 +176,8 @@ static int packets_equivalent(const rgtp_packet_t *a, const rgtp_packet_t *b)
             && memcmp(a->manifest.merkle_root,
                       b->manifest.merkle_root, 32) == 0
             && a->manifest.fec_n == b->manifest.fec_n
-            && a->manifest.fec_k == b->manifest.fec_k;
+            && a->manifest.fec_k == b->manifest.fec_k
+            && memcmp(a->manifest.auth_tag, b->manifest.auth_tag, 32) == 0;
     case RGTP_PKT_CHUNK_DATA:
         return memcmp(a->chunk_data.exposure_id,
                       b->chunk_data.exposure_id, 16) == 0
@@ -208,7 +215,7 @@ static int packets_equivalent(const rgtp_packet_t *a, const rgtp_packet_t *b)
         for (uint16_t i = 0; i < a->nak.nak_count; i++) {
             if (a->nak.chunk_indices[i] != b->nak.chunk_indices[i]) return 0;
         }
-        return 1;
+        return memcmp(a->nak.auth_tag, b->nak.auth_tag, 32) == 0;
     case RGTP_PKT_RATE_REPORT:
         return memcmp(a->rate_report.exposure_id,
                       b->rate_report.exposure_id, 16) == 0

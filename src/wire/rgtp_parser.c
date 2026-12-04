@@ -57,16 +57,18 @@ static inline uint64_t read_u64_be(const uint8_t* p)
 static rgtp_error_t parse_pull_request(const uint8_t* body, size_t body_len,
                                         rgtp_pull_request_t* out)
 {
-    /* body = exposure_id(16) + window_size(4) + loss_rate_q16(4)
-     *      + flags(4) + version_min(2) + version_max(2) = 32 bytes */
-    if (body_len < 32u) return RGTP_ERR_TRUNCATED;
+    /* body = exposure_id(16) + window_size(4) + start_chunk(4)
+     *      + loss_rate_q16(4) + flags(4) + version_min(2) + version_max(2) = 36 bytes */
+    if (body_len < 68u) return RGTP_ERR_TRUNCATED;
 
     memcpy(out->exposure_id, body, 16);
     out->window_size   = read_u32_be(body + 16);
-    out->loss_rate_q16 = read_u32_be(body + 20);
-    out->flags         = read_u32_be(body + 24);
-    out->version_min   = read_u16_be(body + 28);
-    out->version_max   = read_u16_be(body + 30);
+    out->start_chunk   = read_u32_be(body + 20);
+    out->loss_rate_q16 = read_u32_be(body + 24);
+    out->flags         = read_u32_be(body + 28);
+    out->version_min   = read_u16_be(body + 32);
+    out->version_max   = read_u16_be(body + 34);
+    memcpy(out->auth_tag, body + 36, sizeof(out->auth_tag));
     return RGTP_OK;
 }
 
@@ -74,7 +76,7 @@ static rgtp_error_t parse_manifest(const uint8_t* body, size_t body_len,
                                     rgtp_manifest_t* out)
 {
     /* body = exposure_id(16) + total_size(8) + chunk_count(4)
-     *      + chunk_size(4) + merkle_root(32) + aead_key(32) + fec_n(1) + fec_k(1) + flags(2) = 100 */
+     *      + chunk_size(4) + merkle_root(32) + fec_n(1) + fec_k(1) + flags(2) = 68 */
     if (body_len < 100u) return RGTP_ERR_TRUNCATED;
 
     memcpy(out->exposure_id, body, 16);
@@ -82,10 +84,10 @@ static rgtp_error_t parse_manifest(const uint8_t* body, size_t body_len,
     out->chunk_count = read_u32_be(body + 24);
     out->chunk_size  = read_u32_be(body + 28);
     memcpy(out->merkle_root, body + 32, 32);
-    memcpy(out->aead_key,    body + 64, 32);
-    out->fec_n = body[96];
-    out->fec_k = body[97];
-    out->flags = read_u16_be(body + 98);
+    out->fec_n = body[64];
+    out->fec_k = body[65];
+    out->flags = read_u16_be(body + 66);
+    memcpy(out->auth_tag, body + 68, sizeof(out->auth_tag));
 
     if (out->chunk_count == 0 || out->chunk_size == 0) {
         return RGTP_ERR_INVALID_ARG;
@@ -167,13 +169,14 @@ static rgtp_error_t parse_nak(const uint8_t* body, size_t body_len,
     /* body[18..19] = reserved */
 
     const size_t indices_bytes = (size_t)out->nak_count * 4u;
-    if (body_len < 20u + indices_bytes) return RGTP_ERR_TRUNCATED;
+    if (body_len < 20u + indices_bytes + sizeof(out->auth_tag)) return RGTP_ERR_TRUNCATED;
     if (out->nak_count > RGTP_MAX_NAK_INDICES) return RGTP_ERR_INVALID_ARG;
 
     for (uint16_t i = 0; i < out->nak_count; i++) {
         out->decoded_indices[i] = read_u32_be(body + 20u + (size_t)i * 4u);
     }
     out->chunk_indices = out->decoded_indices;
+    memcpy(out->auth_tag, body + 20u + indices_bytes, sizeof(out->auth_tag));
     return RGTP_OK;
 }
 

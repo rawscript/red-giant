@@ -62,6 +62,9 @@ rgtp_error_t rgtp_merkle_build(const uint8_t* const* chunks,
     }
 
     const uint32_t padded = next_pow2(chunk_count);
+    if (padded < chunk_count || padded > UINT32_MAX / 2u) {
+        return RGTP_ERR_INVALID_ARG;
+    }
     const uint32_t depth  = log2_u32(padded);
     const uint32_t tree_size = 2u * padded;   /* 1-indexed binary tree */
 

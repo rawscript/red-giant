@@ -40,10 +40,11 @@ static void test_parse_pull_request_valid(void)
     pkt.type = RGTP_PKT_PULL_REQUEST;
     memset(pkt.pull_request.exposure_id, 0xAB, 16);
     pkt.pull_request.window_size   = 64;
+    pkt.pull_request.start_chunk   = 128;
     pkt.pull_request.loss_rate_q16 = 100;
     pkt.pull_request.flags         = RGTP_PULL_FLAG_WANT_PROOF;
-    pkt.pull_request.version_min   = 1;
-    pkt.pull_request.version_max   = 1;
+    pkt.pull_request.version_min   = RGTP_PROTOCOL_VERSION;
+    pkt.pull_request.version_max   = RGTP_PROTOCOL_VERSION;
     assert_roundtrip(&pkt, UINT32_MAX);
 }
 
@@ -57,6 +58,7 @@ static void test_parse_manifest_valid(void)
     pkt.manifest.chunk_count = 100;
     pkt.manifest.chunk_size  = 1200;
     memset(pkt.manifest.merkle_root, 0x22, 32);
+    memset(pkt.manifest.auth_tag, 0x23, 32);
     pkt.manifest.fec_n = 255;
     pkt.manifest.fec_k = 223;
     assert_roundtrip(&pkt, UINT32_MAX);

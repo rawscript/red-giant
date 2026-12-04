@@ -56,6 +56,7 @@ static void* surface_malloc(rgtp_surface_t* s, size_t sz)
 
 static void* surface_calloc(rgtp_surface_t* s, size_t n, size_t sz)
 {
+    if (sz != 0 && n > SIZE_MAX / sz) return NULL;
     void* p = surface_malloc(s, n * sz);
     if (p) memset(p, 0, n * sz);
     return p;
@@ -72,6 +73,7 @@ void rgtp_destroy_surface(rgtp_surface_t* surface)
 
     /* Zeroize key material FIRST, before freeing any memory */
     rgtp_zeroize(surface->key, sizeof(surface->key));
+    rgtp_zeroize(surface->manifest_auth_key, sizeof(surface->manifest_auth_key));
     
     /* Destroy satellite context if present */
     if (surface->sat_context) {
@@ -97,9 +99,9 @@ void rgtp_destroy_surface(rgtp_surface_t* surface)
     /* Free pre-computed Merkle proofs */
     if (surface->merkle_proofs) {
         for (uint32_t i = 0; i < surface->chunk_count; i++) {
-            surface_free_ptr(surface, surface->merkle_proofs[i]);
+            rgtp_free(surface->merkle_proofs[i]);
         }
-        surface_free_ptr(surface, surface->merkle_proofs);
+        rgtp_free(surface->merkle_proofs);
         surface->merkle_proofs = NULL;
     }
 

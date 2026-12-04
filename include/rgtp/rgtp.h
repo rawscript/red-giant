@@ -62,6 +62,8 @@
 #define RGTP_SPACE_LINK_XBAND     3u   /**< X-band (8-12 GHz) */
 #define RGTP_SPACE_LINK_KABAND    4u   /**< Ka-band (26-40 GHz) */
 #define RGTP_SPACE_LINK_OPTICAL   5u   /**< Optical (laser) communications */
+#define RGTP_ENCRYPTION_REQUIRED  0u
+#define RGTP_ENCRYPTION_DISABLED  1u
 
 #ifdef __cplusplus
 extern "C" {
@@ -185,6 +187,9 @@ typedef struct rgtp_config {
 
     /* Custom allocator (NULL = use global allocator set via rgtp_set_allocator) */
     rgtp_allocator_t allocator;
+    uint32_t         encryption_mode;   /**< RGTP_ENCRYPTION_REQUIRED or RGTP_ENCRYPTION_DISABLED */
+    const uint8_t*   aead_key;          /**< 32-byte out-of-band AEAD key when encryption is required */
+    const uint8_t*   manifest_auth_key; /**< 32-byte out-of-band HMAC-SHA-256 key */
 } rgtp_config_t;
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -319,7 +324,7 @@ const char*   rgtp_strerror(rgtp_error_t err);
  * the default system malloc/free.
  *
  * @param alloc  Pointer to an rgtp_allocator_t, or NULL to restore defaults.
- * @return RGTP_OK or RGTP_ERR_INVALID_ARG.
+ * @return RGTP_ERR_NOT_SUPPORTED until validated mission-link inputs are supported.
  */
 rgtp_error_t  rgtp_set_allocator(const rgtp_allocator_t* alloc);
 
@@ -367,9 +372,9 @@ rgtp_socket_t* rgtp_socket_create_ccsds(const char*          device,
  * ═══════════════════════════════════════════════════════════════════════════ */
 
 /**
- * @brief Pre-encrypt data and create an immutable Exposure.
+ * @brief Prepare data and create an immutable Exposure.
  *
- * Generates a CSPRNG Exposure_ID, encrypts all chunks with AEAD, builds the
+ * Generates a CSPRNG Exposure_ID, encrypts chunks when encryption is required, builds the
  * Merkle tree, and optionally pre-computes FEC parity chunks. The operation
  * is atomic: either the surface is fully initialised or an error is returned
  * with no partial state.
@@ -379,6 +384,11 @@ rgtp_socket_t* rgtp_socket_create_ccsds(const char*          device,
  * @param size         Size of @p data in bytes.
  * @param cfg          Per-exposure configuration (may be NULL for defaults).
  * @param out_surface  Receives the created surface handle on success.
+ * Encryption is required by default and uses cfg->aead_key, which is never sent
+ * on the wire. cfg->manifest_auth_key is required in both encryption modes.
+ * Set encryption_mode to RGTP_ENCRYPTION_DISABLED only for a deliberately
+ * plaintext deployment. Merkle verification remains enabled.
+ *
  * @return RGTP_OK, RGTP_ERR_NOMEM, RGTP_ERR_ENCRYPT, or RGTP_ERR_INVALID_ARG.
  */
 rgtp_error_t  rgtp_expose(rgtp_socket_t*       sock,
@@ -538,7 +548,7 @@ rgtp_error_t rgtp_get_satellite_stats(const rgtp_surface_t* surface,
  * @param start_time  UTC timestamp of contact start (seconds since epoch).
  * @param end_time    UTC timestamp of contact end (seconds since epoch).
  * @param ground_station  Ground station identifier string.
- * @return RGTP_OK, RGTP_ERR_SATELLITE_NO_CONTACT, or RGTP_ERR_INVALID_ARG.
+ * @return RGTP_ERR_NOT_SUPPORTED until a physical telecommand transport is integrated.
  */
 rgtp_error_t rgtp_schedule_contact(rgtp_surface_t* surface,
                                    uint64_t start_time,

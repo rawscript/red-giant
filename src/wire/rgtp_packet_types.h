@@ -34,7 +34,7 @@ typedef enum rgtp_pkt_type {
 
 /* ── Protocol constants ─────────────────────────────────────────────────── */
 
-#define RGTP_PROTOCOL_VERSION      0x01u
+#define RGTP_PROTOCOL_VERSION      0x02u
 #define RGTP_HEADER_SIZE           4u      /* common header bytes */
 #define RGTP_MAX_UDP_PAYLOAD       65507u
 #define RGTP_MAX_RAWETH_PAYLOAD    1486u   /* 1500 - 14 byte Ethernet header */
@@ -45,17 +45,20 @@ typedef enum rgtp_pkt_type {
 /* Pull_Request flags */
 #define RGTP_PULL_FLAG_WANT_PROOF  (1u << 0)
 #define RGTP_PULL_FLAG_FEC_ENABLED (1u << 1)
+#define RGTP_MANIFEST_FLAG_ENCRYPTED (1u << 0)
 
 /* ── Per-type parsed structs (host byte order after parsing) ────────────── */
 
-/** Pull_Request (0x01) — 36 bytes on wire */
+/** Pull_Request (0x01) — 72 bytes on wire */
 typedef struct {
     uint8_t  exposure_id[16];  /**< Exposure to pull */
     uint32_t window_size;      /**< Current pull window size (chunks) */
+    uint32_t start_chunk;      /**< First chunk requested */
     uint32_t loss_rate_q16;    /**< Packet loss rate as Q16 fixed-point [0, 65536] */
     uint32_t flags;            /**< RGTP_PULL_FLAG_* bitmask */
     uint16_t version_min;      /**< Minimum protocol version supported */
     uint16_t version_max;      /**< Maximum protocol version supported */
+    uint8_t  auth_tag[32];     /**< HMAC-SHA-256 of header and preceding pull request bytes */
 } rgtp_pull_request_t;
 
 /** Manifest (0x02) — 104 bytes on wire */
@@ -65,10 +68,10 @@ typedef struct {
     uint32_t chunk_count;      /**< Number of data chunks */
     uint32_t chunk_size;       /**< Bytes per data chunk */
     uint8_t  merkle_root[32];  /**< Merkle root hash (32 bytes) */
-    uint8_t  aead_key[32];     /**< 256-bit AEAD key for this exposure */
     uint8_t  fec_n;            /**< RS total symbols (0 = FEC disabled) */
     uint8_t  fec_k;            /**< RS data symbols */
-    uint16_t flags;            /**< Reserved, must be 0 */
+    uint16_t flags;            /**< RGTP_MANIFEST_FLAG_* */
+    uint8_t  auth_tag[32];     /**< HMAC-SHA-256 of header and preceding manifest bytes */
 } rgtp_manifest_t;
 
 /** Chunk_Data (0x03) — variable */
@@ -108,6 +111,7 @@ typedef struct {
     uint16_t        nak_count;       /**< Number of chunk indices in this NAK */
     const uint32_t* chunk_indices;   /**< Array of nak_count chunk indices (host byte order) */
     uint32_t        decoded_indices[RGTP_MAX_NAK_INDICES]; /**< Inline decoded storage */
+    uint8_t         auth_tag[32];
 } rgtp_nak_t;
 
 /** Rate_Report (0x07) — 44 bytes on wire */

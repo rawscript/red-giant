@@ -5,7 +5,9 @@
 [![CMake 3.20+](https://img.shields.io/badge/build-CMake%203.20%2B-green)](#building)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20ARM-lightgrey)](#platform-support)
 
-RGTP is a stateless, receiver-driven, chunk-based, pre-encrypted, Merkle-verified, FEC-protected data transport protocol operating over UDP and or raw Ethernet. It is designed for three primary environments: general-purpose high-bandwidth file distribution, deterministic low-latency autonomous vehicle (AV) in-vehicle networks, and satellite/space communications with CCSDS protocol support.
+RGTP is an experimental UDP chunk transport with Merkle verification. Protocol version 2 supports encrypted transfers using caller-managed out-of-band keys and explicitly selected plaintext transfers for constrained deployments such as satellite links.
+
+> Production status: the core UDP transfer path is under active hardening. FEC transfer integration, middleware, bindings, HTTP/3 proxying, OpenTelemetry export, raw Ethernet on Windows, and mission-critical satellite operations are not production-ready.
 
 ---
 
@@ -125,7 +127,7 @@ See [docs/architecture.md](docs/architecture.md) for full Mermaid diagrams cover
 ```bash
 cmake -B build \
   -DRGTP_CRYPTO_BACKEND=libsodium \
-  -DRGTP_ENABLE_FEC=ON \
+  -DRGTP_ENABLE_FEC=OFF \
   -DRGTP_BUILD_TESTS=ON \
   -DRGTP_BUILD_EXAMPLES=ON
 cmake --build build --parallel
@@ -158,11 +160,11 @@ cmake -B build-armhf \
 | Option | Default | Description |
 |--------|---------|-------------|
 | `RGTP_CRYPTO_BACKEND` | `libsodium` | `libsodium` or `openssl` |
-| `RGTP_ENABLE_FEC` | `OFF` | Reed-Solomon FEC subsystem |
+| `RGTP_ENABLE_FEC` | `OFF` | Reed-Solomon primitives only; transfer FEC is unavailable |
 | `RGTP_ENABLE_RAW_ETHERNET` | `OFF` | AF_PACKET raw Ethernet mode |
 | `RGTP_ENABLE_IOURING` | `OFF` | io_uring backend (Linux 5.1+) |
 | `RGTP_ENABLE_SIMD` | `ON` | SSE4.2 / AVX2 / NEON acceleration |
-| `RGTP_ENABLE_SATELLITE` | `ON` | Satellite communications module with CCSDS |
+| `RGTP_ENABLE_SATELLITE` | `OFF` | Experimental satellite support; not for mission operations |
 | `RGTP_BUILD_TESTS` | `OFF` | Build and register tests with CTest |
 | `RGTP_BUILD_EXAMPLES` | `OFF` | Build example programs |
 | `RGTP_BUILD_BINDINGS` | `OFF` | Build language bindings |
@@ -181,15 +183,19 @@ All public symbols are in `include/rgtp/rgtp.h`. The library uses opaque handle 
 
 rgtp_init();
 
+uint8_t transfer_key[32];
+uint8_t manifest_auth_key[32];
+load_keys_from_secret_store(transfer_key, manifest_auth_key);
+
 rgtp_config_t cfg = {
     .chunk_size    = 0,
     .window_size   = 64,
-    .fec_enabled   = true,
-    .fec_k         = 223,
-    .fec_n         = 255,
+    .fec_enabled   = false,
     .merkle_proofs = true,
     .port          = 9000,
     .satellite_mode = false,
+    .aead_key = transfer_key,
+    .manifest_auth_key = manifest_auth_key,
 };
 
 rgtp_socket_t  *sock    = NULL;
@@ -217,14 +223,17 @@ rgtp_cleanup();
 
 rgtp_init();
 
+uint8_t manifest_auth_key[32];
+load_manifest_auth_key_from_secret_store(manifest_auth_key);
+
 rgtp_config_t cfg = {
     .chunk_size    = 1200,
     .window_size   = 32,
-    .fec_enabled   = true,
-    .fec_k         = 200,
-    .fec_n         = 255,
+    .fec_enabled   = false,
     .merkle_proofs = true,
     .satellite_mode = true,
+    .encryption_mode = RGTP_ENCRYPTION_DISABLED,
+    .manifest_auth_key = manifest_auth_key,
     .space_link_type = RGTP_SPACE_LINK_SBAND,
     .max_rtt_ms = 2000,
     .link_asymmetry = 10.0f,
@@ -250,9 +259,6 @@ uint64_t contact_end = contact_start + 600;
 rgtp_schedule_contact(surface, contact_start, contact_end, "GS-MADRID");
 
 rgtp_update_link_parameters(surface, 12.5f, 0.0002f, 5000);
-
-float margin_db, ebno_db;
-rgtp_calculate_link_budget(surface, &margin_db, &ebno_db);
 
 rgtp_satellite_stats_t sat_stats;
 rgtp_get_satellite_stats(surface, &sat_stats);
@@ -597,7 +603,6 @@ target_link_libraries(my_app PRIVATE rgtp::rgtp)
 | [docs/getting-started.md](docs/getting-started.md) | Build instructions and API quick-start for C, Go, Node.js, Python |
 | [docs/architecture.md](docs/architecture.md) | Mermaid diagrams: layered architecture, state machines, data flows |
 | [docs/protocol-spec.md](docs/protocol-spec.md) | Wire format, packet types, crypto design, FEC, flow control |
-| [docs/limitations.md](docs/limitations.md) | Platform constraints, design trade-offs, roadmap |
 
 ---
 

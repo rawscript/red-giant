@@ -86,7 +86,7 @@ rgtp_error_t rgtp_expose_append_chunk(rgtp_surface_t* surface,
     surface->chunks[new_idx] = (uint8_t*)rgtp_malloc(ct_max);
     if (!surface->chunks[new_idx]) return RGTP_ERR_NOMEM;
 
-    rgtp_error_t err = rgtp_encrypt_chunk(surface->key, new_idx,
+    rgtp_error_t err = rgtp_encrypt_exposure_chunk(surface->key, surface->exposure_id, new_idx,
                                            chunk_data, chunk_len,
                                            surface->chunks[new_idx],
                                            &surface->chunk_sizes[new_idx]);

@@ -57,9 +57,9 @@ static rgtp_error_t serialize_pull_request(const rgtp_pull_request_t* p,
                                             uint8_t* buf, size_t buf_size,
                                             size_t* out_len)
 {
-    /* Header(4) + exposure_id(16) + window_size(4) + loss_rate_q16(4)
-     * + flags(4) + version_min(2) + version_max(2) = 36 bytes */
-    const size_t LEN = 36u;
+    /* Header(4) + exposure_id(16) + window_size(4) + start_chunk(4)
+     * + loss_rate_q16(4) + flags(4) + version_min(2) + version_max(2) = 40 bytes */
+    const size_t LEN = 72u;
     
     /* Null pointer checks */
     if (p == NULL || buf == NULL || out_len == NULL) {
@@ -70,10 +70,12 @@ static rgtp_error_t serialize_pull_request(const rgtp_pull_request_t* p,
     write_header(buf, RGTP_PKT_PULL_REQUEST, (uint16_t)LEN);
     memcpy(buf + 4, p->exposure_id, 16);
     write_u32_be(buf + 20, p->window_size);
-    write_u32_be(buf + 24, p->loss_rate_q16);
-    write_u32_be(buf + 28, p->flags);
-    write_u16_be(buf + 32, p->version_min);
-    write_u16_be(buf + 34, p->version_max);
+    write_u32_be(buf + 24, p->start_chunk);
+    write_u32_be(buf + 28, p->loss_rate_q16);
+    write_u32_be(buf + 32, p->flags);
+    write_u16_be(buf + 36, p->version_min);
+    write_u16_be(buf + 38, p->version_max);
+    memcpy(buf + 40, p->auth_tag, sizeof(p->auth_tag));
     *out_len = LEN;
     return RGTP_OK;
 }
@@ -83,7 +85,7 @@ static rgtp_error_t serialize_manifest(const rgtp_manifest_t* p,
                                         size_t* out_len)
 {
     /* Header(4) + exposure_id(16) + total_size(8) + chunk_count(4)
-     * + chunk_size(4) + merkle_root(32) + aead_key(32) + fec_n(1) + fec_k(1) + flags(2) = 104 */
+     * + chunk_size(4) + merkle_root(32) + fec_n(1) + fec_k(1) + flags(2) = 72 */
     const size_t LEN = 104u;
     
     if (p == NULL || buf == NULL || out_len == NULL) {
@@ -97,10 +99,10 @@ static rgtp_error_t serialize_manifest(const rgtp_manifest_t* p,
     write_u32_be(buf + 28, p->chunk_count);
     write_u32_be(buf + 32, p->chunk_size);
     memcpy(buf + 36, p->merkle_root, 32);
-    memcpy(buf + 68, p->aead_key, 32);
-    buf[100] = p->fec_n;
-    buf[101] = p->fec_k;
-    write_u16_be(buf + 102, p->flags);
+    buf[68] = p->fec_n;
+    buf[69] = p->fec_k;
+    write_u16_be(buf + 70, p->flags);
+    memcpy(buf + 72, p->auth_tag, sizeof(p->auth_tag));
     *out_len = LEN;
     return RGTP_OK;
 }
@@ -196,7 +198,7 @@ static rgtp_error_t serialize_nak(const rgtp_nak_t* p,
         return RGTP_ERR_INVALID_ARG;
     }
     
-    const size_t LEN   = FIXED + (size_t)p->nak_count * 4u;
+    const size_t LEN   = FIXED + (size_t)p->nak_count * 4u + sizeof(p->auth_tag);
     if (buf_size < LEN || LEN > 65535u) return RGTP_ERR_INVALID_ARG;
 
     write_header(buf, RGTP_PKT_NAK, (uint16_t)LEN);
@@ -206,6 +208,7 @@ static rgtp_error_t serialize_nak(const rgtp_nak_t* p,
     for (uint16_t i = 0; i < p->nak_count; i++) {
         write_u32_be(buf + FIXED + (size_t)i * 4u, p->chunk_indices[i]);
     }
+    memcpy(buf + FIXED + (size_t)p->nak_count * 4u, p->auth_tag, sizeof(p->auth_tag));
     *out_len = LEN;
     return RGTP_OK;
 }

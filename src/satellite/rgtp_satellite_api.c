@@ -236,25 +236,8 @@ rgtp_error_t rgtp_send_emergency_tc(rgtp_surface_t* surface,
     if (!sat_ctx->ccsds_tc_enabled) {
         return RGTP_ERR_NOT_SUPPORTED;
     }
-    
-    uint64_t now_us = api_get_time_us();
-    if (!rgtp_satellite_in_contact_window(sat_ctx, now_us)) {
-        if (!sat_ctx->store_forward_enabled) {
-            return RGTP_ERR_SATELLITE_NO_CONTACT;
-        }
-        
-        rgtp_error_t err = rgtp_satellite_store_chunk(sat_ctx, 0, tc_data, tc_size, priority);
-        if (err != RGTP_OK) {
-            return err;
-        }
-        
-        return RGTP_OK;
-    }
-    
-    atomic_fetch_add(&sat_ctx->ccsds_stats.tc_frames_sent, 1);
-    atomic_fetch_add(&sat_ctx->bytes_transmitted, tc_size);
-    
-    return RGTP_OK;
+    (void)priority;
+    return RGTP_ERR_NOT_SUPPORTED;
 }
 
 rgtp_error_t rgtp_calculate_link_budget(const rgtp_surface_t* surface,
@@ -272,9 +255,7 @@ rgtp_error_t rgtp_calculate_link_budget(const rgtp_surface_t* surface,
     if (!sat_ctx || !sat_ctx->initialized) {
         return RGTP_ERR_INVALID_ARG;
     }
-    
-    return rgtp_satellite_calculate_link_budget(sat_ctx, &surface->config, 
-                                                out_margin_db, out_ebno_db);
+    return RGTP_ERR_NOT_SUPPORTED;
 }
 
 rgtp_error_t rgtp_configure_doppler(rgtp_surface_t* surface,

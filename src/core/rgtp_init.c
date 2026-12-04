@@ -85,7 +85,7 @@ static void do_init(void)
 
 done:
     atomic_store(&s_init_result, result);
-    atomic_store(&s_initialised, 1);
+    atomic_store(&s_initialised, result == RGTP_OK);
 }
 
 /* ── Platform once-init wrappers ────────────────────────────────────────── */
@@ -128,25 +128,6 @@ void rgtp_cleanup(void)
     WSACleanup();
 #endif
 
-    /* Re-arm the once guard for potential re-initialisation */
-#ifdef _WIN32
-    {
-        INIT_ONCE fresh = INIT_ONCE_STATIC_INIT;
-        /* Memory barrier to ensure visibility */
-        atomic_thread_fence(memory_order_release);
-        s_once = fresh;
-    }
-#else
-    {
-        pthread_once_t fresh = PTHREAD_ONCE_INIT;
-        /* Memory barrier to ensure visibility */
-        atomic_thread_fence(memory_order_release);
-        s_once = fresh;
-    }
-#endif
-
-    /* Reset result for potential re-init */
-    atomic_store(&s_init_result, RGTP_OK);
 }
 
 const char* rgtp_version(void)

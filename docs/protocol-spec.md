@@ -1,6 +1,6 @@
 # RGTP Protocol Specification
 
-**Version:** 1.0  
+**Version:** 2
 **Status:** Draft  
 **Date:** May 26, 2026
 
@@ -8,15 +8,15 @@
 
 ## 1. Introduction
 
-The Red Giant Transport Protocol (RGTP) is a stateless, receiver-driven, chunk-based, pre-encrypted, Merkle-verified, FEC-protected data transport operating over UDP and raw Ethernet. It is designed for high-bandwidth file distribution and deterministic low-latency autonomous vehicle (AV) Ethernet environments.
+The Red Giant Transport Protocol (RGTP) is a stateless, receiver-driven, chunk-based UDP transport with Merkle verification. Encryption uses caller-supplied out-of-band key material and is never represented in a packet.
 
 ### 1.1 Design Principles
 
 - **Stateless exposer** — the exposer holds only an immutable chunk store. All per-puller state lives in the puller.
 - **Receiver-driven** — pullers control the data rate by issuing pull requests. The exposer never pushes unsolicited data.
-- **Pre-encryption** — data is encrypted once at expose time. Subsequent pull requests are served from the encrypted store without re-encryption.
+- **Optional encryption** — encrypted mode uses an out-of-band 32-byte key; plaintext mode is explicitly selected by the application.
 - **Merkle integrity** — a Merkle tree over plaintext chunk hashes enables per-chunk integrity verification after decryption.
-- **Optional FEC** — Reed-Solomon FEC provides loss recovery without retransmission.
+- **FEC status** — Reed-Solomon primitives exist but are not integrated into transfer recovery.
 - **ABI stability** — all public structs are opaque handles; callers never embed or `sizeof` internal types.
 
 ### 1.2 Terminology
@@ -48,7 +48,7 @@ All RGTP packets begin with a 4-byte common header. All multi-byte integers are 
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 ```
 
-- **Version** — protocol version, currently `0x01`.
+- **Version** — protocol version, currently `0x02`.
 - **Type** — packet type byte (see §2.2).
 - **Length** — total packet length in bytes, including this header.
 
@@ -65,23 +65,25 @@ All RGTP packets begin with a 4-byte common header. All multi-byte integers are 
 | Rate_Report | 0x07 | Puller → Exposer | Report RTT and packet loss rate |
 | Keepalive | 0x08 | Puller → Exposer | Maintain NAT binding |
 
-### 2.3 Pull_Request (0x01) — 36 bytes
+### 2.3 Pull_Request (0x01) — 72 bytes
 
 ```
-Common Header (4) | Exposure_ID (16) | Window_Size (4) | Loss_Rate_Q16 (4) |
-Flags (4) | Version_Min (2) | Version_Max (2)
+Common Header (4) | Exposure_ID (16) | Window_Size (4) | Start_Chunk (4) | Loss_Rate_Q16 (4) |
+Flags (4) | Version_Min (2) | Version_Max (2) | Auth_Tag (32)
 ```
 
 - **Window_Size** — number of chunks the puller can receive before its buffer is full.
+- **Start_Chunk** — first chunk index requested by this window.
 - **Loss_Rate_Q16** — measured packet loss rate as a Q16 fixed-point fraction (0x0000 = 0%, 0xFFFF ≈ 100%).
 - **Flags** — bit 0: request Merkle proof; bit 1: FEC enabled; bits 2–31: reserved.
 - **Version_Min / Version_Max** — protocol version range supported by this puller.
+- **Auth_Tag** — HMAC-SHA-256 over the first 40 bytes of the packet, using the caller-provided manifest authentication key.
 
-### 2.4 Manifest (0x02) — 72 bytes
+### 2.4 Manifest (0x02) — 104 bytes
 
 ```
 Common Header (4) | Exposure_ID (16) | Total_Size (8) | Chunk_Count (4) |
-Chunk_Size (4) | Merkle_Root (32) | FEC_N (1) | FEC_K (1) | Flags (2)
+Chunk_Size (4) | Merkle_Root (32) | FEC_N (1) | FEC_K (1) | Flags (2) | Auth_Tag (32)
 ```
 
 - **Total_Size** — total plaintext size in bytes.
@@ -89,6 +91,8 @@ Chunk_Size (4) | Merkle_Root (32) | FEC_N (1) | FEC_K (1) | Flags (2)
 - **Chunk_Size** — size of each data chunk in bytes (last chunk may be smaller).
 - **Merkle_Root** — 32-byte BLAKE2b-256 or SHA-256 root hash over all plaintext chunks.
 - **FEC_N / FEC_K** — Reed-Solomon parameters; both 0 if FEC is disabled.
+- **Flags** — bit 0 indicates AEAD-encrypted chunk payloads. The manifest never contains an AEAD key.
+- **Auth_Tag** — HMAC-SHA-256 over the first 72 bytes of the packet, using the caller-provided manifest authentication key.
 
 ### 2.5 Chunk_Data (0x03) — variable
 
@@ -96,7 +100,7 @@ Chunk_Size (4) | Merkle_Root (32) | FEC_N (1) | FEC_K (1) | Flags (2)
 Common Header (4) | Exposure_ID (16) | Chunk_Index (4) | Payload (variable)
 ```
 
-- **Payload** — AEAD-encrypted chunk data. Maximum 1450 bytes (UDP) / 1430 bytes (raw Ethernet).
+- **Payload** — AEAD-encrypted data when manifest flag bit 0 is set; otherwise plaintext data. Maximum 1450 bytes (UDP) / 1430 bytes (raw Ethernet).
 
 ### 2.6 Chunk_Data_With_Proof (0x04) — variable
 
@@ -123,10 +127,12 @@ FEC_N (1) | FEC_K (1) | Reserved (1) | Payload (variable)
 ```
 Common Header (4) | Exposure_ID (16) | NAK_Count (2) | Reserved (2) |
 Chunk_Indices (NAK_Count × 4 bytes)
+| Auth_Tag (32)
 ```
 
 - **NAK_Count** — number of chunk indices being negatively acknowledged.
 - **Chunk_Indices** — array of 32-bit big-endian chunk indices.
+- **Auth_Tag** — HMAC-SHA-256 over all preceding bytes of the NAK packet.
 
 ### 2.9 Rate_Report (0x07) — 44 bytes
 

@@ -196,7 +196,7 @@ flowchart LR
 
     subgraph WIRE["Wire — UDP or Raw Ethernet"]
         PKT1["0x01 Pull_Request\n36 bytes"]
-        PKT2["0x02 Manifest\n72 bytes"]
+        PKT2["0x02 Manifest\n104 bytes"]
         PKT3["0x03 Chunk_Data\nvariable"]
         PKT4["0x04 Chunk_Data_With_Proof\nvariable"]
         PKT5["0x05 FEC_Parity\nvariable"]
