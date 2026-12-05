@@ -28,6 +28,16 @@ static void test_adapter_round_trip(rgtp_adapter_t adapter)
     RGTP_ASSERT_OK(rgtp_socket_get_port(rx, &port));
     RGTP_ASSERT(port != 0, "receiver must expose an ephemeral UDP port");
 
+#ifdef _WIN32
+    DWORD receive_timeout = 20;
+    setsockopt(rx->fd, SOL_SOCKET, SO_RCVTIMEO, (const char*)&receive_timeout,
+               sizeof(receive_timeout));
+#else
+    struct timeval receive_timeout = {0, 20000};
+    setsockopt(rx->fd, SOL_SOCKET, SO_RCVTIMEO, &receive_timeout,
+               sizeof(receive_timeout));
+#endif
+
     struct sockaddr_in peer;
     memset(&peer, 0, sizeof(peer));
     peer.sin_family = AF_INET;

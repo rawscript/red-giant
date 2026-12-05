@@ -93,7 +93,10 @@ static rgtp_error_t create_udp_socket(const rgtp_config_t *cfg,
     }
 
     set_reuseaddr(fd);
-    set_nonblocking(fd);
+    /* RGTP's current transfer loop is synchronous and applies SO_RCVTIMEO
+     * immediately before each receive.  A non-blocking descriptor causes an
+     * immediate would-block result that is indistinguishable from a real
+     * timeout, so leave UDP sockets blocking until an async backend owns I/O. */
 
     /* Bind to configured port (0 = auto-assign) */
     uint16_t port = (cfg && cfg->port) ? cfg->port : 0;

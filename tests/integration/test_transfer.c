@@ -18,6 +18,8 @@
 #ifdef _WIN32
 #  include <winsock2.h>
 #  include <ws2tcpip.h>
+#  include <windows.h>
+#  include <process.h>
 #else
 #  include <sys/socket.h>
 #  include <netinet/in.h>
@@ -31,6 +33,33 @@ typedef struct {
     size_t   data_size;
     int      expected_ok;
 } transfer_test_params_t;
+
+typedef struct {
+    rgtp_surface_t* surface;
+    volatile int running;
+} exposer_pump_t;
+
+#ifdef _WIN32
+static unsigned __stdcall exposer_pump(void* arg)
+#else
+static void* exposer_pump(void* arg)
+#endif
+{
+    exposer_pump_t* pump = (exposer_pump_t*)arg;
+    while (pump->running) {
+        (void)rgtp_poll(pump->surface, 10);
+#ifdef _WIN32
+        Sleep(1);
+#else
+        usleep(1000);
+#endif
+    }
+#ifdef _WIN32
+    return 0;
+#else
+    return NULL;
+#endif
+}
 
 /**
  * @brief Run a single expose→poll→pull_start→pull_next transfer over loopback.
@@ -64,8 +93,15 @@ static void run_transfer_test(size_t data_size, const char* test_name)
     uint8_t exposure_id[16];
     RGTP_ASSERT_OK(rgtp_get_exposure_id(exposer_surface, exposure_id));
 
-    /* Poll once to serve the manifest */
-    rgtp_poll(exposer_surface, 10);
+    exposer_pump_t pump = { exposer_surface, 1 };
+#ifdef _WIN32
+    uintptr_t pump_thread = _beginthreadex(NULL, 0, exposer_pump, &pump, 0, NULL);
+    RGTP_ASSERT(pump_thread != 0, "exposer worker must start");
+#else
+    pthread_t pump_thread;
+    RGTP_ASSERT(pthread_create(&pump_thread, NULL, exposer_pump, &pump) == 0,
+                "exposer worker must start");
+#endif
 
     /* Create puller socket */
     rgtp_socket_t* puller_sock = NULL;
@@ -86,10 +122,9 @@ static void run_transfer_test(size_t data_size, const char* test_name)
     rgtp_error_t err = rgtp_pull_start(puller_sock, &server_addr,
                                         exposure_id, &rgtp_test_config, &puller_surface);
 
-    if (err == RGTP_OK) {
-        /* Poll exposer to serve manifest */
-        rgtp_poll(exposer_surface, 50);
+    RGTP_ASSERT_OK(err);
 
+    if (err == RGTP_OK) {
         /* Pull chunks */
         uint8_t chunk_buf[65536];
         size_t  received = 0;
@@ -97,15 +132,21 @@ static void run_transfer_test(size_t data_size, const char* test_name)
         int max_iters = (int)(data_size / 1200) + 100;
 
         for (int i = 0; i < max_iters && rgtp_progress(puller_surface) < 1.0f; i++) {
-            rgtp_poll(exposer_surface, 10);
             err = rgtp_pull_next(puller_surface, chunk_buf, sizeof(chunk_buf),
                                   &received, &chunk_idx);
             if (err == RGTP_ERR_TIMEOUT) continue;
         }
 
-        RGTP_ASSERT(rgtp_progress(puller_surface) > 0.0f,
-                    "Transfer must make progress");
+        RGTP_ASSERT(rgtp_progress(puller_surface) == 1.0f,
+                    "Transfer must complete all chunks");
     }
+
+    pump.running = 0;
+#ifdef _WIN32
+    if (pump_thread) { WaitForSingleObject((HANDLE)pump_thread, 1000); CloseHandle((HANDLE)pump_thread); }
+#else
+    pthread_join(pump_thread, NULL);
+#endif
 
     rgtp_destroy_surface(puller_surface);
     rgtp_socket_destroy(puller_sock);

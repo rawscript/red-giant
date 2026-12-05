@@ -215,6 +215,38 @@ jobs:
         run: cmake --build build-cross --parallel
 
   # ── Fuzz targets (60 seconds per target on PR) ────────────────────────
+  raw-ethernet:
+    name: Raw Ethernet (Linux AF_PACKET)
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y gcc-11 cmake ninja-build libsodium-dev iproute2
+
+      - name: Create isolated virtual Ethernet link
+        run: |
+          sudo ip link add rgtp-veth0 type veth peer name rgtp-veth1
+          sudo ip link set rgtp-veth0 up
+          sudo ip link set rgtp-veth1 up
+
+      - name: Configure and build AF_PACKET test
+        env:
+          CC: gcc-11
+        run: |
+          cmake -B build-raweth -G Ninja \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DRGTP_CRYPTO_BACKEND=libsodium \
+            -DRGTP_BUILD_TESTS=ON \
+            -DRGTP_ENABLE_RAW_ETHERNET=ON
+          cmake --build build-raweth --target test_raweth --parallel
+
+      - name: Run AF_PACKET test
+        run: sudo ctest --test-dir build-raweth -R '^test_raweth$' --output-on-failure
+
+  # ── Fuzz targets (60 seconds per target on PR) ────────────────────────
   fuzz:
     name: Fuzz (${{ matrix.target }})
     runs-on: ubuntu-22.04

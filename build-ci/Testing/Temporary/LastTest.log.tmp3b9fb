@@ -1,0 +1,35 @@
+Start testing: Dec 05 21:08 E. Africa Standard Time
+----------------------------------------------------------
+2/18 Testing: test_fec
+2/18 Test: test_fec
+Command: "D:/projects/red-giant/build-ci/tests/Release/test_fec.exe"
+Directory: D:/projects/red-giant/build-ci/tests
+"test_fec" start time: Dec 05 21:08 E. Africa Standard Time
+Output:
+----------------------------------------------------------
+  PASS test_gf256_init_tables
+  PASS test_gf256_mul_identity
+  PASS test_gf256_mul_zero
+  PASS test_gf256_mul_inverse
+  PASS test_rs_encode_systematic
+  PASS test_rs_decode_no_erasures
+  PASS test_rs_decode_max_erasures
+  PASS test_rs_decode_too_many_erasures
+  PASS test_rs_fault_injection_all_patterns
+  PASS test_rs_fault_injection_rejects_invalid_positions
+  PASS test_rs_params_invalid
+  PASS test_adaptive_fec_increase
+  PASS test_adaptive_fec_decrease
+  PASS test_adaptive_fec_no_change
+  PASS test_adaptive_fec_cap_at_50pct
+  PASS test_adaptive_fec_floor_at_zero
+
+16 passed, 0 failed
+<end of output>
+Test time =   0.09 sec
+----------------------------------------------------------
+Test Passed.
+"test_fec" end time: Dec 05 21:08 E. Africa Standard Time
+"test_fec" time elapsed: 00:00:00
+----------------------------------------------------------
+

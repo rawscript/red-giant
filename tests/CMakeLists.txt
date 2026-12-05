@@ -27,6 +27,10 @@ rgtp_add_test_exec(test_surface    unit/test_surface.c)
 rgtp_add_test_exec(test_wire       unit/test_wire.c)
 rgtp_add_test_exec(test_adapters   unit/test_adapters.c)
 
+if(RGTP_ENABLE_RAW_ETHERNET AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    rgtp_add_test_exec(test_raweth unit/test_raweth.c)
+endif()
+
 # Integration & regression tests
 rgtp_add_test_exec(test_transfer    integration/test_transfer.c)
 rgtp_add_test_exec(test_regressions regression/test_regressions.c)

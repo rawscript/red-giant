@@ -1,15 +1,15 @@
-Start testing: Dec 05 21:06 E. Africa Standard Time
+Start testing: Dec 05 21:09 E. Africa Standard Time
 ----------------------------------------------------------
 9/18 Testing: test_transfer
 9/18 Test: test_transfer
 Command: "D:/projects/red-giant/build-ci/tests/Release/test_transfer.exe"
 Directory: D:/projects/red-giant/build-ci/tests
-"test_transfer" start time: Dec 05 21:06 E. Africa Standard Time
+"test_transfer" start time: Dec 05 21:09 E. Africa Standard Time
 Output:
 ----------------------------------------------------------
-  PASS test_transfer_1byte
-  PASS test_transfer_1kb
-  PASS test_transfer_1mb
+  FAIL [test_transfer_1byte]: err returned Operation timed out (line 125)
+  FAIL [test_transfer_1kb]: err returned Operation timed out (line 125)
+  FAIL [test_transfer_1mb]: err returned Operation timed out (line 125)
   PASS test_transfer_100mb
   PASS test_transfer_1gb
   PASS test_transfer_resume
@@ -17,13 +17,13 @@ Output:
   PASS test_transfer_multi_puller_64
   PASS test_transfer_multi_puller_1024
 
-9 passed, 0 failed
+6 passed, 3 failed
 <end of output>
-Test time =   0.12 sec
+Test time =  15.23 sec
 ----------------------------------------------------------
-Test Passed.
-"test_transfer" end time: Dec 05 21:06 E. Africa Standard Time
-"test_transfer" time elapsed: 00:00:00
+Test Failed.
+"test_transfer" end time: Dec 05 21:09 E. Africa Standard Time
+"test_transfer" time elapsed: 00:00:15
 ----------------------------------------------------------
 
-End testing: Dec 05 21:06 E. Africa Standard Time
+End testing: Dec 05 21:09 E. Africa Standard Time
