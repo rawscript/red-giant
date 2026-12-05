@@ -192,17 +192,12 @@ jobs:
           else
             TARGET_ARCH=armhf
           fi
-          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list; do
-            [ -f "$source" ] || continue
-            sudo sed -i -E 's|^deb ([^[]*)|deb [arch=amd64] \1|' "$source"
-          done
-          sudo tee /etc/apt/sources.list.d/target-ports.sources >/dev/null <<EOF
-          Types: deb
-          URIs: http://ports.ubuntu.com/ubuntu-ports
-          Suites: jammy jammy-updates jammy-security
-          Components: main universe
-          Architectures: $TARGET_ARCH
-          EOF
+          printf 'deb [arch=%s] http://ports.ubuntu.com/ubuntu-ports jammy main universe\n' "$TARGET_ARCH" | \
+            sudo tee /etc/apt/sources.list.d/target-ports.list >/dev/null
+          printf 'deb [arch=%s] http://ports.ubuntu.com/ubuntu-ports jammy-updates main universe\n' "$TARGET_ARCH" | \
+            sudo tee -a /etc/apt/sources.list.d/target-ports.list >/dev/null
+          printf 'deb [arch=%s] http://ports.ubuntu.com/ubuntu-ports jammy-security main universe\n' "$TARGET_ARCH" | \
+            sudo tee -a /etc/apt/sources.list.d/target-ports.list >/dev/null
           sudo dpkg --add-architecture "$TARGET_ARCH"
           sudo apt-get update -qq
           sudo apt-get install -y "libssl-dev:$TARGET_ARCH"
