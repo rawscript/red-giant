@@ -178,6 +178,10 @@ rgtp_error_t rgtp_get_stats(const rgtp_surface_t* surface, rgtp_stats_t* out)
     out->malformed_packets = atomic_load(&surface->malformed_packets);
     out->fec_recoveries    = atomic_load(&surface->fec_recoveries);
     out->nak_sent          = atomic_load(&surface->nak_sent);
+    out->pull_requests_received = atomic_load(&surface->pull_requests_received);
+    out->pull_auth_failures     = atomic_load(&surface->pull_auth_failures);
+    out->exposure_mismatches    = atomic_load(&surface->exposure_mismatches);
+    out->manifests_sent         = atomic_load(&surface->manifests_sent);
     out->packet_loss_rate  = surface->flow.loss_rate;
     out->rtt_us            = surface->flow.rtt_us;
     out->pull_pressure     = surface->flow.pull_pressure;

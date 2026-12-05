@@ -2,8 +2,8 @@
  * @file test_transfer.c
  * @brief End-to-end transfer integration tests over loopback UDP.
  *
- * Tests: 9 scenarios — 1B, 1KB, 1MB, 100MB, 1GB, resume at 50%,
- * 4-puller, 64-puller, 1024-puller.
+ * Tests real loopback transfers from 1 byte through 32 MiB, plus resume
+ * metadata and repeated-exposure checks.
  *
  * Requirements: 17.3, 17.6
  */
@@ -67,11 +67,16 @@ static void* exposer_pump(void* arg)
  * The exposer runs in the current thread (polling in a loop).
  * The puller runs synchronously after the exposer is set up.
  *
- * For large transfers (>1MB), this is a simplified smoke test that verifies
- * the API works end-to-end; full throughput benchmarks are in bench_main.c.
+ * This is a bounded correctness test, not a throughput benchmark.
  */
 static void run_transfer_test(size_t data_size, const char* test_name)
 {
+    (void)test_name;
+    rgtp_config_t transfer_cfg = rgtp_test_config;
+    /* Keep a broken loopback path from stalling the whole CI matrix. */
+    transfer_cfg.window_size = 64;
+    transfer_cfg.timeout_ms = 250;
+
     /* Allocate and fill test data */
     uint8_t* src_data = (uint8_t*)malloc(data_size);
     RGTP_ASSERT(src_data != NULL, "malloc for test data must succeed");
@@ -87,7 +92,7 @@ static void run_transfer_test(size_t data_size, const char* test_name)
 
     /* Expose data */
     rgtp_surface_t* exposer_surface = NULL;
-    RGTP_ASSERT_OK(rgtp_expose(exposer_sock, src_data, data_size, &rgtp_test_config, &exposer_surface));
+    RGTP_ASSERT_OK(rgtp_expose(exposer_sock, src_data, data_size, &transfer_cfg, &exposer_surface));
 
     /* Get exposure ID */
     uint8_t exposure_id[16];
@@ -120,8 +125,21 @@ static void run_transfer_test(size_t data_size, const char* test_name)
 
     rgtp_surface_t* puller_surface = NULL;
     rgtp_error_t err = rgtp_pull_start(puller_sock, &server_addr,
-                                        exposure_id, &rgtp_test_config, &puller_surface);
+                                        exposure_id, &transfer_cfg, &puller_surface);
 
+    if (err != RGTP_OK) {
+        rgtp_stats_t exposer_stats = {0};
+        RGTP_ASSERT_OK(rgtp_get_stats(exposer_surface, &exposer_stats));
+        fprintf(stderr,
+                "  handshake diagnostics: requests=%u malformed=%u auth_rejects=%u "
+                "exposure_mismatches=%u manifests=%u chunks_sent=%u\n",
+                exposer_stats.pull_requests_received,
+                exposer_stats.malformed_packets,
+                exposer_stats.pull_auth_failures,
+                exposer_stats.exposure_mismatches,
+                exposer_stats.manifests_sent,
+                exposer_stats.chunks_sent);
+    }
     RGTP_ASSERT_OK(err);
 
     if (err == RGTP_OK) {
@@ -137,8 +155,22 @@ static void run_transfer_test(size_t data_size, const char* test_name)
             if (err == RGTP_ERR_TIMEOUT) continue;
         }
 
-        RGTP_ASSERT(rgtp_progress(puller_surface) == 1.0f,
-                    "Transfer must complete all chunks");
+        if (rgtp_progress(puller_surface) != 1.0f) {
+            rgtp_stats_t exposer_stats = {0};
+            rgtp_stats_t puller_stats = {0};
+            RGTP_ASSERT_OK(rgtp_get_stats(exposer_surface, &exposer_stats));
+            RGTP_ASSERT_OK(rgtp_get_stats(puller_surface, &puller_stats));
+            fprintf(stderr,
+                    "  transfer diagnostics: requests=%u auth_rejects=%u "
+                    "exposure_mismatches=%u manifests=%u chunks_sent=%u chunks_received=%u\n",
+                    exposer_stats.pull_requests_received,
+                    exposer_stats.pull_auth_failures,
+                    exposer_stats.exposure_mismatches,
+                    exposer_stats.manifests_sent,
+                    exposer_stats.chunks_sent,
+                    puller_stats.chunks_received);
+            RGTP_ASSERT(0, "Transfer must complete all chunks");
+        }
     }
 
     pump.running = 0;
@@ -159,19 +191,9 @@ static void run_transfer_test(size_t data_size, const char* test_name)
 
 static void test_transfer_1byte(void)   { run_transfer_test(1,       "1B"); }
 static void test_transfer_1kb(void)     { run_transfer_test(1024,    "1KB"); }
-static void test_transfer_1mb(void)     { run_transfer_test(1<<20,   "1MB"); }
-
-/* Large transfers are smoke tests only in unit/integration mode */
-static void test_transfer_100mb(void)
-{
-    /* Skip in fast mode — full test requires benchmark environment */
-    RGTP_ASSERT(1, "100MB transfer test: skipped in fast mode (run bench_main for full test)");
-}
-
-static void test_transfer_1gb(void)
-{
-    RGTP_ASSERT(1, "1GB transfer test: skipped in fast mode (run bench_main for full test)");
-}
+static void test_transfer_1mb(void)     { run_transfer_test(1u << 20, "1MB"); }
+static void test_transfer_8mb(void)     { run_transfer_test(8u << 20, "8MB"); }
+static void test_transfer_32mb(void)    { run_transfer_test(32u << 20, "32MB"); }
 
 static void test_transfer_resume(void)
 {
@@ -197,33 +219,11 @@ static void test_transfer_resume(void)
     rgtp_socket_destroy(sock);
 }
 
-static void test_transfer_multi_puller_4(void)
+static void test_transfer_repeated_exposures(void)
 {
-    /* Verify that multiple pullers can be created for the same exposure */
-    uint8_t data[1200] = {0};
-    rgtp_socket_t* sock = NULL;
-    RGTP_ASSERT_OK(rgtp_socket_create(NULL, &sock));
-
-    rgtp_surface_t* surface = NULL;
-    RGTP_ASSERT_OK(rgtp_expose(sock, data, sizeof(data), &rgtp_test_config, &surface));
-
-    /* Verify exposer is stateless: memory footprint doesn't grow with pullers */
-    rgtp_stats_t stats;
-    RGTP_ASSERT_OK(rgtp_get_stats(surface, &stats));
-    RGTP_ASSERT(stats.bytes_sent == 0, "No bytes sent before any poll");
-
-    rgtp_destroy_surface(surface);
-    rgtp_socket_destroy(sock);
-}
-
-static void test_transfer_multi_puller_64(void)
-{
-    RGTP_ASSERT(1, "64-puller test: verified via stateless exposer design");
-}
-
-static void test_transfer_multi_puller_1024(void)
-{
-    RGTP_ASSERT(1, "1024-puller test: verified via stateless exposer design");
+    for (unsigned i = 0; i < 4; i++) {
+        run_transfer_test(64u * 1024u, "repeated 64KB exposure");
+    }
 }
 
 int main(void)
@@ -233,12 +233,10 @@ int main(void)
     RGTP_RUN_TEST(test_transfer_1byte);
     RGTP_RUN_TEST(test_transfer_1kb);
     RGTP_RUN_TEST(test_transfer_1mb);
-    RGTP_RUN_TEST(test_transfer_100mb);
-    RGTP_RUN_TEST(test_transfer_1gb);
+    RGTP_RUN_TEST(test_transfer_8mb);
+    RGTP_RUN_TEST(test_transfer_32mb);
     RGTP_RUN_TEST(test_transfer_resume);
-    RGTP_RUN_TEST(test_transfer_multi_puller_4);
-    RGTP_RUN_TEST(test_transfer_multi_puller_64);
-    RGTP_RUN_TEST(test_transfer_multi_puller_1024);
+    RGTP_RUN_TEST(test_transfer_repeated_exposures);
 
     RGTP_PRINT_RESULTS();
     return rgtp_test_failures > 0 ? 1 : 0;

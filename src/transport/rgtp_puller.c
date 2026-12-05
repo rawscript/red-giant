@@ -110,7 +110,7 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     memset(&req, 0, sizeof(req));
     req.type = RGTP_PKT_PULL_REQUEST;
     memcpy(req.pull_request.exposure_id, exposure_id, 16);
-    req.pull_request.window_size   = cfg ? cfg->window_size : 64u;
+    req.pull_request.window_size   = cfg->window_size ? cfg->window_size : 64u;
     req.pull_request.start_chunk   = 0;
     req.pull_request.loss_rate_q16 = 0;
     req.pull_request.flags         = RGTP_PULL_FLAG_WANT_PROOF |

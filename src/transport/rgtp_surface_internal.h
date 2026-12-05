@@ -99,6 +99,10 @@ struct rgtp_surface_s {
     _Atomic uint32_t chunks_sent;
     _Atomic uint32_t auth_failures;
     _Atomic uint32_t malformed_packets;
+    _Atomic uint32_t pull_requests_received;
+    _Atomic uint32_t pull_auth_failures;
+    _Atomic uint32_t exposure_mismatches;
+    _Atomic uint32_t manifests_sent;
     _Atomic uint32_t fec_recoveries;
     _Atomic uint32_t nak_sent;
 

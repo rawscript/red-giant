@@ -32,6 +32,10 @@ typedef struct {
     rgtp_counter_t   fec_parity_chunks_total;
     rgtp_counter_t   auth_failures_total;
     rgtp_counter_t   malformed_packets_total;
+    rgtp_counter_t   pull_requests_received_total;
+    rgtp_counter_t   pull_auth_failures_total;
+    rgtp_counter_t   exposure_mismatches_total;
+    rgtp_counter_t   manifests_sent_total;
     rgtp_gauge_t     active_exposures;
     rgtp_gauge_t     active_pullers;
     rgtp_gauge_t     packet_loss_rate;

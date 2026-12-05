@@ -20,6 +20,7 @@
  */
 
 #include "rgtp_surface_internal.h"
+#include "../observability/rgtp_metrics_internal.h"
 #include "../core/rgtp_alloc_internal.h"
 #include "../crypto/rgtp_crypto_internal.h"
 #include "../merkle/rgtp_merkle_internal.h"
@@ -313,26 +314,38 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
     if (pkt.type == RGTP_PKT_PULL_REQUEST) {
         uint8_t expected_tag[32];
         if (rgtp_metadata_mac(surface->manifest_auth_key, recv_buf, 40, expected_tag) != RGTP_OK) {
+            atomic_fetch_add(&surface->pull_auth_failures, 1u);
+            rgtp_metrics_counter_add(&rgtp_metrics_get()->pull_auth_failures_total, 1u);
             return RGTP_OK;
         }
         uint8_t tag_diff = 0;
         for (size_t i = 0; i < sizeof(expected_tag); i++) {
             tag_diff |= expected_tag[i] ^ pkt.pull_request.auth_tag[i];
         }
-        if (tag_diff != 0) return RGTP_OK;
+        if (tag_diff != 0) {
+            atomic_fetch_add(&surface->pull_auth_failures, 1u);
+            rgtp_metrics_counter_add(&rgtp_metrics_get()->pull_auth_failures_total, 1u);
+            return RGTP_OK;
+        }
     }
     if (pkt.type == RGTP_PKT_NAK) {
         uint8_t expected_tag[32];
         if ((size_t)n < sizeof(expected_tag) ||
             rgtp_metadata_mac(surface->manifest_auth_key, recv_buf,
                               (size_t)n - sizeof(expected_tag), expected_tag) != RGTP_OK) {
+            atomic_fetch_add(&surface->pull_auth_failures, 1u);
+            rgtp_metrics_counter_add(&rgtp_metrics_get()->pull_auth_failures_total, 1u);
             return RGTP_OK;
         }
         uint8_t tag_diff = 0;
         for (size_t i = 0; i < sizeof(expected_tag); i++) {
             tag_diff |= expected_tag[i] ^ pkt.nak.auth_tag[i];
         }
-        if (tag_diff != 0) return RGTP_OK;
+        if (tag_diff != 0) {
+            atomic_fetch_add(&surface->pull_auth_failures, 1u);
+            rgtp_metrics_counter_add(&rgtp_metrics_get()->pull_auth_failures_total, 1u);
+            return RGTP_OK;
+        }
     }
 
     const uint8_t* req_exposure_id = (pkt.type == RGTP_PKT_PULL_REQUEST)
@@ -341,6 +354,8 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
 
     /* Validate Exposure_ID */
     if (memcmp(req_exposure_id, surface->exposure_id, 16) != 0) {
+        atomic_fetch_add(&surface->exposure_mismatches, 1u);
+        rgtp_metrics_counter_add(&rgtp_metrics_get()->exposure_mismatches_total, 1u);
         return RGTP_OK;
     }
 
@@ -392,6 +407,9 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
         return RGTP_OK;
     }
 
+    atomic_fetch_add(&surface->pull_requests_received, 1u);
+    rgtp_metrics_counter_add(&rgtp_metrics_get()->pull_requests_received_total, 1u);
+
     /* Send Manifest first (always — stateless exposer sends it on every pull) */
     {
         rgtp_packet_t manifest_pkt;
@@ -415,6 +433,8 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
                                       &manifest_len) == RGTP_OK) {
                 rgtp_socket_sendto(surface->sock, send_buf, manifest_len, 0,
                        (const struct sockaddr*)&peer_addr, peer_len);
+                atomic_fetch_add(&surface->manifests_sent, 1u);
+                rgtp_metrics_counter_add(&rgtp_metrics_get()->manifests_sent_total, 1u);
             }
         }
     }

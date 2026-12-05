@@ -39,9 +39,24 @@ static void on_sigint(int sig)
 
 static void print_usage(const char *prog)
 {
-    fprintf(stderr, "Usage: %s <file> [port]\n", prog);
+    fprintf(stderr, "Usage: %s <file> <aead-key-file> <manifest-key-file> [port]\n", prog);
     fprintf(stderr, "  file  — path to the file to expose\n");
+    fprintf(stderr, "  aead-key-file / manifest-key-file — files containing exactly 32 raw key bytes\n");
     fprintf(stderr, "  port  — UDP port to listen on (default: 9000)\n");
+}
+
+static int read_key_file(const char *path, uint8_t key[32])
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); return -1; }
+    const size_t n = fread(key, 1, 32, f);
+    const int extra = fgetc(f);
+    fclose(f);
+    if (n != 32 || extra != EOF) {
+        fprintf(stderr, "%s must contain exactly 32 raw bytes\n", path);
+        return -1;
+    }
+    return 0;
 }
 
 static void *read_file(const char *path, size_t *out_size)
@@ -77,13 +92,16 @@ static const char *fmt_bytes(uint64_t n, char *buf, size_t bufsz)
 
 int main(int argc, char **argv)
 {
-    if (argc < 2 || argc > 3) {
+    if (argc < 4 || argc > 5) {
         print_usage(argv[0]);
         return 1;
     }
 
     const char *file_path = argv[1];
-    uint16_t    port      = (argc == 3) ? (uint16_t)atoi(argv[2]) : 9000;
+    uint16_t    port      = (argc == 5) ? (uint16_t)atoi(argv[4]) : 9000;
+    uint8_t aead_key[32], manifest_auth_key[32];
+    if (read_key_file(argv[2], aead_key) != 0 ||
+        read_key_file(argv[3], manifest_auth_key) != 0) return 1;
 
     /* ── Initialise library ─────────────────────────────────────────── */
     rgtp_error_t err = rgtp_init();
@@ -108,6 +126,9 @@ int main(int argc, char **argv)
     cfg.fec_n         = 255;
     cfg.merkle_proofs = true;
     cfg.timeout_ms    = 200;
+    cfg.encryption_mode = RGTP_ENCRYPTION_REQUIRED;
+    cfg.aead_key = aead_key;
+    cfg.manifest_auth_key = manifest_auth_key;
 
     rgtp_socket_t *sock = NULL;
     err = rgtp_socket_create(&cfg, &sock);
@@ -142,7 +163,7 @@ int main(int argc, char **argv)
     printf("\n");
     printf("  Pull command: udp_pull_file <server-ip>:%u ", port);
     for (int i = 0; i < 16; i++) printf("%02x", eid[i]);
-    printf(" output.bin\n\n");
+    printf(" output.bin <aead-key-file> <manifest-key-file>\n\n");
     printf("Serving pull requests. Press Ctrl+C to stop.\n\n");
 
     /* ── Serve loop ─────────────────────────────────────────────────── */

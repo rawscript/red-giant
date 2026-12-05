@@ -154,6 +154,26 @@ int rgtp_metrics_scrape(char* buf, size_t buf_size)
     APPEND("rgtp_malformed_packets_total %llu\n",
            (unsigned long long)rgtp_metrics_counter_get(&m->malformed_packets_total));
 
+    APPEND("# HELP rgtp_pull_requests_received_total Authenticated pull requests accepted\n");
+    APPEND("# TYPE rgtp_pull_requests_received_total counter\n");
+    APPEND("rgtp_pull_requests_received_total %llu\n",
+           (unsigned long long)rgtp_metrics_counter_get(&m->pull_requests_received_total));
+
+    APPEND("# HELP rgtp_pull_auth_failures_total Pull or NAK packets rejected by authentication\n");
+    APPEND("# TYPE rgtp_pull_auth_failures_total counter\n");
+    APPEND("rgtp_pull_auth_failures_total %llu\n",
+           (unsigned long long)rgtp_metrics_counter_get(&m->pull_auth_failures_total));
+
+    APPEND("# HELP rgtp_exposure_mismatches_total Authenticated packets for another exposure\n");
+    APPEND("# TYPE rgtp_exposure_mismatches_total counter\n");
+    APPEND("rgtp_exposure_mismatches_total %llu\n",
+           (unsigned long long)rgtp_metrics_counter_get(&m->exposure_mismatches_total));
+
+    APPEND("# HELP rgtp_manifests_sent_total Manifest packets sent by exposers\n");
+    APPEND("# TYPE rgtp_manifests_sent_total counter\n");
+    APPEND("rgtp_manifests_sent_total %llu\n",
+           (unsigned long long)rgtp_metrics_counter_get(&m->manifests_sent_total));
+
     APPEND("# HELP rgtp_active_exposures Number of active exposures\n");
     APPEND("# TYPE rgtp_active_exposures gauge\n");
     APPEND("rgtp_active_exposures %.0f\n",

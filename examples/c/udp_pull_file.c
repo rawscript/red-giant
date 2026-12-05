@@ -43,11 +43,26 @@ static void on_sigint(int sig)
 static void print_usage(const char *prog)
 {
     fprintf(stderr,
-            "Usage: %s <host:port> <exposure-id-hex> <output-file>\n"
+            "Usage: %s <host:port> <exposure-id-hex> <output-file> <aead-key-file> <manifest-key-file>\n"
             "  host:port        — Exposer address, e.g. 192.168.1.10:9000\n"
             "  exposure-id-hex  — 32 hex characters (128-bit Exposure_ID)\n"
-            "  output-file      — Path to write the received file\n",
+            "  output-file      — Path to write the received file\n"
+            "  key files        — files containing exactly 32 raw key bytes\n",
             prog);
+}
+
+static int read_key_file(const char *path, uint8_t key[32])
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); return -1; }
+    const size_t n = fread(key, 1, 32, f);
+    const int extra = fgetc(f);
+    fclose(f);
+    if (n != 32 || extra != EOF) {
+        fprintf(stderr, "%s must contain exactly 32 raw bytes\n", path);
+        return -1;
+    }
+    return 0;
 }
 
 static int parse_host_port(const char *arg, char *host_out, size_t host_sz,
@@ -91,7 +106,7 @@ static const char *fmt_bytes(uint64_t n, char *buf, size_t bufsz)
 
 int main(int argc, char **argv)
 {
-    if (argc != 4) {
+    if (argc != 6) {
         print_usage(argv[0]);
         return 1;
     }
@@ -112,6 +127,9 @@ int main(int argc, char **argv)
     }
 
     const char *output_path = argv[3];
+    uint8_t aead_key[32], manifest_auth_key[32];
+    if (read_key_file(argv[4], aead_key) != 0 ||
+        read_key_file(argv[5], manifest_auth_key) != 0) return 1;
 
     /* ── Initialise library ─────────────────────────────────────────── */
     rgtp_error_t err = rgtp_init();
@@ -127,6 +145,9 @@ int main(int argc, char **argv)
     memset(&cfg, 0, sizeof(cfg));
     cfg.window_size = 64;
     cfg.timeout_ms  = 30000;
+    cfg.encryption_mode = RGTP_ENCRYPTION_REQUIRED;
+    cfg.aead_key = aead_key;
+    cfg.manifest_auth_key = manifest_auth_key;
 
     rgtp_socket_t *sock = NULL;
     err = rgtp_socket_create(&cfg, &sock);

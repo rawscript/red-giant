@@ -330,6 +330,7 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
     <ClCompile Include="D:\projects\red-giant\src\merkle\rgtp_merkle.c" />
     <ClCompile Include="D:\projects\red-giant\src\merkle\rgtp_merkle_hash.c" />
     <ClCompile Include="D:\projects\red-giant\src\io\rgtp_socket.c" />
+    <ClCompile Include="D:\projects\red-giant\src\io\rgtp_adapter.c" />
     <ClCompile Include="D:\projects\red-giant\src\io\rgtp_sendmmsg.c" />
     <ClCompile Include="D:\projects\red-giant\src\io\rgtp_raweth.c" />
     <ClCompile Include="D:\projects\red-giant\src\io\rgtp_iocp.c" />

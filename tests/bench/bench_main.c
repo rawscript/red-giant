@@ -28,9 +28,12 @@
 #ifdef _WIN32
 #  include <windows.h>
 static uint64_t bench_now_ns(void) {
-    FILETIME ft; GetSystemTimeAsFileTime(&ft);
-    uint64_t t = ((uint64_t)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
-    return t * 100u;
+    static LARGE_INTEGER frequency;
+    LARGE_INTEGER counter;
+    if (frequency.QuadPart == 0) QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&counter);
+    return (uint64_t)((long double)counter.QuadPart * 1000000000.0L /
+                      (long double)frequency.QuadPart);
 }
 #else
 #  include <time.h>
@@ -45,6 +48,7 @@ static uint64_t bench_now_ns(void) {
 
 #define BENCH_WARMUP_ITERS  10u
 #define BENCH_MEASURE_ITERS 100u
+#define BENCH_PARSE_BATCH    10000u
 
 typedef struct {
     const char* name;
@@ -176,22 +180,30 @@ static void bench_parse_throughput(void)
     rgtp_serialize_packet(&pkt, buf, sizeof(buf), &len);
 
     double samples[BENCH_MEASURE_ITERS];
+    volatile uint32_t parse_sink = 0;
     for (unsigned i = 0; i < BENCH_WARMUP_ITERS; i++) {
-        rgtp_packet_t out;
-        rgtp_parse_packet(buf, len, UINT32_MAX, &out);
+        for (unsigned j = 0; j < BENCH_PARSE_BATCH; j++) {
+            rgtp_packet_t out;
+            rgtp_parse_packet(buf, len, UINT32_MAX, &out);
+            parse_sink ^= out.chunk_data.chunk_index;
+        }
     }
 
     for (unsigned i = 0; i < BENCH_MEASURE_ITERS; i++) {
         uint64_t t0 = bench_now_ns();
-        rgtp_packet_t out;
-        rgtp_parse_packet(buf, len, UINT32_MAX, &out);
-        samples[i] = (double)(bench_now_ns() - t0);
+        for (unsigned j = 0; j < BENCH_PARSE_BATCH; j++) {
+            rgtp_packet_t out;
+            rgtp_parse_packet(buf, len, UINT32_MAX, &out);
+            parse_sink ^= out.chunk_data.chunk_index;
+        }
+        samples[i] = (double)(bench_now_ns() - t0) / BENCH_PARSE_BATCH;
     }
 
     double sum = 0;
     for (unsigned i = 0; i < BENCH_MEASURE_ITERS; i++) sum += samples[i];
     double mean = sum / BENCH_MEASURE_ITERS;
     double mpps = 1e9 / mean / 1e6;   /* million packets per second */
+    if (parse_sink == UINT32_MAX) fprintf(stderr, "parse sink: %u\n", parse_sink);
 
     bench_result_t r = {
         .name    = "bench_parse_throughput",

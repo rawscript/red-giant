@@ -43,6 +43,9 @@
     <ClCompile Include="D:\projects\red-giant\src\io\rgtp_socket.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="D:\projects\red-giant\src\io\rgtp_adapter.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="D:\projects\red-giant\src\io\rgtp_sendmmsg.c">
       <Filter>Source Files</Filter>
     </ClCompile>

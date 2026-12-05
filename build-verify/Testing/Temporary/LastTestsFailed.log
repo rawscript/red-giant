@@ -1,16 +1,1 @@
-1:test_crypto
-2:test_fec
-3:test_flow
-4:test_merkle
-5:test_replay
-6:test_surface
-7:test_wire
-8:test_transfer
-9:test_regressions
-10:prop_crypto
-11:prop_fec
-12:prop_flow
-13:prop_merkle
-14:prop_replay
-15:prop_streaming
-16:prop_wire
+9:test_transfer

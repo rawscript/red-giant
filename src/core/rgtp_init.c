@@ -19,6 +19,7 @@
  */
 
 #include "rgtp/rgtp.h"
+#include "../observability/rgtp_metrics_internal.h"
 
 #include <stdatomic.h>
 #include <string.h>
@@ -78,6 +79,7 @@ static void do_init(void)
 
     /* FEC table initialisation */
     gf256_init();
+    rgtp_metrics_init();
 
 done:
     atomic_store(&s_init_result, result);

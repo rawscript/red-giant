@@ -12,6 +12,7 @@ D:\projects\red-giant\src\fec\rgtp_rs_simd.c;D:\projects\red-giant\build-verify\
 D:\projects\red-giant\src\merkle\rgtp_merkle.c;D:\projects\red-giant\build-verify\rgtp_static.dir\Release\rgtp_merkle.obj
 D:\projects\red-giant\src\merkle\rgtp_merkle_hash.c;D:\projects\red-giant\build-verify\rgtp_static.dir\Release\rgtp_merkle_hash.obj
 D:\projects\red-giant\src\io\rgtp_socket.c;D:\projects\red-giant\build-verify\rgtp_static.dir\Release\rgtp_socket.obj
+D:\projects\red-giant\src\io\rgtp_adapter.c;D:\projects\red-giant\build-verify\rgtp_static.dir\Release\rgtp_adapter.obj
 D:\projects\red-giant\src\io\rgtp_sendmmsg.c;D:\projects\red-giant\build-verify\rgtp_static.dir\Release\rgtp_sendmmsg.obj
 D:\projects\red-giant\src\io\rgtp_raweth.c;D:\projects\red-giant\build-verify\rgtp_static.dir\Release\rgtp_raweth.obj
 D:\projects\red-giant\src\io\rgtp_iocp.c;D:\projects\red-giant\build-verify\rgtp_static.dir\Release\rgtp_iocp.obj

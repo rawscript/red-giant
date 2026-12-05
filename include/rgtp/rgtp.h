@@ -223,6 +223,10 @@ typedef struct rgtp_stats {
     uint32_t malformed_packets;    /**< Packets discarded by parser */
     uint32_t fec_recoveries;       /**< Chunks recovered via FEC */
     uint32_t nak_sent;             /**< NAK packets sent (puller) */
+    uint32_t pull_requests_received; /**< Authenticated pull requests accepted (exposer) */
+    uint32_t pull_auth_failures;   /**< Pull or NAK packets rejected by authentication */
+    uint32_t exposure_mismatches;  /**< Authenticated packets for another exposure */
+    uint32_t manifests_sent;       /**< Manifest packets sent by the exposer */
     float    packet_loss_rate;     /**< EWMA packet loss rate [0.0, 1.0] */
     uint32_t rtt_us;               /**< EWMA RTT estimate in microseconds */
     uint32_t pull_pressure;        /**< Pull requests received in last 100ms (exposer) */

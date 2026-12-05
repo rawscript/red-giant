@@ -214,6 +214,10 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <Project>{1A08DA38-C884-31B1-B104-8C425295A215}</Project>
       <Name>rgtp_static</Name>
     </ProjectReference>
+    <ProjectReference Include="D:\projects\red-giant\build-verify\tests\test_adapters.vcxproj">
+      <Project>{05484EBA-0CD4-3877-BEDD-DC9FAC3840B2}</Project>
+      <Name>test_adapters</Name>
+    </ProjectReference>
     <ProjectReference Include="D:\projects\red-giant\build-verify\tests\test_crypto.vcxproj">
       <Project>{C6F2EDE9-1545-332B-8118-45CF25809580}</Project>
       <Name>test_crypto</Name>
