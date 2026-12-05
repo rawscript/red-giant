@@ -26,6 +26,7 @@ static void test_adapter_round_trip(rgtp_adapter_t adapter)
     RGTP_ASSERT_OK(rgtp_socket_create(&rx_cfg, &rx));
     uint16_t port = 0;
     RGTP_ASSERT_OK(rgtp_socket_get_port(rx, &port));
+    RGTP_ASSERT(port != 0, "receiver must expose an ephemeral UDP port");
 
     struct sockaddr_in6 peer;
     memset(&peer, 0, sizeof(peer));
