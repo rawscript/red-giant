@@ -26,6 +26,7 @@
 #include "../core/rgtp_alloc_internal.h"
 #include "../crypto/rgtp_crypto_internal.h"
 #include "../merkle/rgtp_merkle_internal.h"
+#include "../fec/rgtp_fec_internal.h"
 #include "../wire/rgtp_wire_internal.h"
 
 #include <string.h>
@@ -99,9 +100,6 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
         return RGTP_ERR_INVALID_ARG;
     }
     if (cfg == NULL || cfg->manifest_auth_key == NULL) return RGTP_ERR_INVALID_ARG;
-#ifndef RGTP_ENABLE_SATELLITE
-    if (cfg->satellite_mode) return RGTP_ERR_NOT_SUPPORTED;
-#endif
     *out_surface = NULL;
 
     int timeout_ms = cfg ? cfg->timeout_ms : 5000;
@@ -196,6 +194,23 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     s->fec_enabled = (m->fec_n > 0 && m->fec_k > 0);
     s->fec_n       = m->fec_n;
     s->fec_k       = m->fec_k;
+    if (s->fec_enabled) {
+        const uint8_t parity_symbols = (uint8_t)(s->fec_n - s->fec_k);
+        const uint32_t blocks = (s->chunk_count + s->fec_k - 1u) / s->fec_k;
+        const uint64_t symbol_size = 2u + (uint64_t)s->chunk_size +
+                                     (uint64_t)s->proof_depth * 32u;
+        if (blocks > UINT32_MAX / parity_symbols || symbol_size > UINT16_MAX) {
+            rgtp_destroy_surface(s);
+            return RGTP_ERR_INVALID_ARG;
+        }
+        s->fec_parity_count = blocks * parity_symbols;
+        s->fec_symbol_size = (uint32_t)symbol_size;
+        s->fec_parity = (uint8_t**)rgtp_calloc(s->fec_parity_count, sizeof(*s->fec_parity));
+        if (!s->fec_parity) {
+            rgtp_destroy_surface(s);
+            return RGTP_ERR_NOMEM;
+        }
+    }
     s->state       = RGTP_SURFACE_ACTIVE;
 
     *out_surface = s;
@@ -289,6 +304,23 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         return err;
     }
 
+    if (pkt.type == RGTP_PKT_FEC_PARITY) {
+        const rgtp_fec_parity_t* parity = &pkt.fec_parity;
+        const uint8_t parity_symbols = (uint8_t)(surface->fec_n - surface->fec_k);
+        if (!surface->fec_enabled || memcmp(parity->exposure_id, surface->exposure_id, 16) != 0 ||
+            parity->fec_n != surface->fec_n || parity->fec_k != surface->fec_k ||
+            parity->parity_index >= parity_symbols || parity->payload_len != surface->fec_symbol_size ||
+            parity->block_index > UINT32_MAX / parity_symbols) return RGTP_ERR_INVALID_ARG;
+        const uint32_t slot = parity->block_index * parity_symbols + parity->parity_index;
+        if (slot >= surface->fec_parity_count) return RGTP_ERR_INVALID_ARG;
+        if (!surface->fec_parity[slot]) {
+            surface->fec_parity[slot] = (uint8_t*)rgtp_malloc(surface->fec_symbol_size);
+            if (!surface->fec_parity[slot]) return RGTP_ERR_NOMEM;
+            memcpy(surface->fec_parity[slot], parity->payload, surface->fec_symbol_size);
+        }
+        return RGTP_ERR_TIMEOUT;
+    }
+
     /* Only accept chunk data packets */
     if (pkt.type != RGTP_PKT_CHUNK_DATA &&
         pkt.type != RGTP_PKT_CHUNK_DATA_WITH_PROOF) {
@@ -352,6 +384,23 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
             rgtp_free(pt_tmp);
             return RGTP_ERR_MERKLE_FAIL;
         }
+    }
+
+    if (surface->fec_enabled && !surface->recv_chunks[chunk_index]) {
+        uint8_t* symbol = (uint8_t*)rgtp_calloc(1, surface->fec_symbol_size);
+        if (!symbol) {
+            rgtp_free(pt_tmp);
+            return RGTP_ERR_NOMEM;
+        }
+        symbol[0] = (uint8_t)(ct_len >> 8);
+        symbol[1] = (uint8_t)ct_len;
+        memcpy(symbol + 2, ct_payload, ct_len);
+        if (proof_depth == surface->proof_depth && proof != NULL) {
+            memcpy(symbol + 2u + surface->chunk_size, proof,
+                   (size_t)proof_depth * 32u);
+        }
+        surface->recv_chunks[chunk_index] = symbol;
+        surface->recv_sizes[chunk_index] = surface->fec_symbol_size;
     }
 
     rgtp_replay_result_t replay = rgtp_replay_check_and_set(&surface->replay,

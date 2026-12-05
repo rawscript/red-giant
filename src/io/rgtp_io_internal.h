@@ -76,6 +76,8 @@ int rgtp_recvmmsg_batch(int sockfd, rgtp_iovec_t* msgs, int count);
 /** Enable UDP_SEGMENT (GSO) on @p sockfd with the given segment size. */
 void rgtp_socket_enable_gso(int sockfd, uint16_t segment_size);
 
+int rgtp_ccsds_send_packet(struct rgtp_socket_s* sock, const void* packet, size_t length);
+
 #ifdef __cplusplus
 }
 #endif

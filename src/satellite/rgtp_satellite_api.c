@@ -1,6 +1,7 @@
 #include "rgtp/rgtp.h"
 #include "rgtp_satellite_internal.h"
 #include "../transport/rgtp_surface_internal.h"
+#include "../io/rgtp_io_internal.h"
 #include <string.h>
 #include <time.h>
 
@@ -236,8 +237,22 @@ rgtp_error_t rgtp_send_emergency_tc(rgtp_surface_t* surface,
     if (!sat_ctx->ccsds_tc_enabled) {
         return RGTP_ERR_NOT_SUPPORTED;
     }
+#ifdef RGTP_HAVE_CCSDS
+    if (!surface->sock || surface->sock->backend != RGTP_IO_CCSDS) {
+        return RGTP_ERR_NOT_SUPPORTED;
+    }
+    if (priority < 1u) {
+        return RGTP_ERR_INVALID_ARG;
+    }
+    if (rgtp_ccsds_send_packet(surface->sock, tc_data, tc_size) != 0) {
+        return RGTP_ERR_SOCKET;
+    }
+    atomic_fetch_add(&sat_ctx->ccsds_stats.tc_frames_sent, 1u);
+    return RGTP_OK;
+#else
     (void)priority;
     return RGTP_ERR_NOT_SUPPORTED;
+#endif
 }
 
 rgtp_error_t rgtp_calculate_link_budget(const rgtp_surface_t* surface,
