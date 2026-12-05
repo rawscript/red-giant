@@ -95,6 +95,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Configure MSVC environment
+        if: matrix.os == 'windows-2022'
+        uses: ilammy/msvc-dev-cmd@v1
+
       - name: Install dependencies (Ubuntu)
         if: startsWith(matrix.os, 'ubuntu')
         run: |
@@ -118,6 +122,7 @@ jobs:
           choco install cmake ninja openssl --no-progress -y
 
       - name: Configure
+        if: matrix.os != 'windows-2022'
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
@@ -130,6 +135,18 @@ jobs:
             -DRGTP_ENABLE_FEC=ON \
             -DRGTP_ENABLE_SIMD=ON \
             ${{ matrix.cmake_extra }}
+
+      - name: Configure (Windows)
+        if: matrix.os == 'windows-2022'
+        shell: pwsh
+        run: |
+          cmake -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo `
+            -DRGTP_CRYPTO_BACKEND=openssl `
+            -DRGTP_BUILD_TESTS=ON `
+            -DRGTP_ENABLE_FEC=ON `
+            -DRGTP_ENABLE_SIMD=ON `
+            '-DOPENSSL_ROOT_DIR=C:/Program Files/OpenSSL'
 
       - name: Build
         run: cmake --build build --parallel
@@ -146,6 +163,7 @@ jobs:
     name: Cross-compile ${{ matrix.target }}
     runs-on: ubuntu-22.04
     strategy:
+      fail-fast: false
       matrix:
         include:
           - target: aarch64-linux-gnu
@@ -173,6 +191,14 @@ jobs:
             TARGET_ARCH=arm64
           else
             TARGET_ARCH=armhf
+            sudo sed -i '/^Architectures:/c\Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
+            sudo tee /etc/apt/sources.list.d/armhf-ports.sources >/dev/null <<'EOF'
+          Types: deb
+          URIs: http://ports.ubuntu.com/ubuntu-ports
+          Suites: jammy jammy-updates jammy-security
+          Components: main universe
+          Architectures: armhf
+          EOF
           fi
           sudo dpkg --add-architecture "$TARGET_ARCH"
           sudo apt-get update -qq
@@ -191,6 +217,7 @@ jobs:
     name: Fuzz (${{ matrix.target }})
     runs-on: ubuntu-22.04
     strategy:
+      fail-fast: false
       matrix:
         target: [fuzz_parser, fuzz_merkle_verifier, fuzz_fec_decoder, fuzz_pull_handler]
 

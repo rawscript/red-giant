@@ -162,7 +162,7 @@ int rgtp_recvmmsg_batch(int sockfd,
 void rgtp_socket_enable_gso(int sockfd, uint16_t segment_size)
 {
 #if defined(__linux__) && defined(UDP_SEGMENT)
-    setsockopt(sockfd, SOL_UDP, UDP_SEGMENT,
+    setsockopt(sockfd, IPPROTO_UDP, UDP_SEGMENT,
                &segment_size, sizeof(segment_size));
 #else
     (void)sockfd; (void)segment_size;
