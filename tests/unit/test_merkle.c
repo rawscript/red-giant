@@ -110,8 +110,6 @@ static void test_merkle_non_power_of_two(void)
         chunks[i] = data[i];
         sizes[i]  = 8;
     }
-    free_proofs(proofs, 5);
-
     uint8_t   root[32];
     uint8_t** proofs = NULL;
     uint32_t  depth  = 0;
@@ -125,6 +123,7 @@ static void test_merkle_non_power_of_two(void)
                                                (uint32_t)i, root);
         RGTP_ASSERT(err == RGTP_OK, "All proofs in 5-chunk tree must verify");
     }
+    free_proofs(proofs, 5);
 }
 
 /* ── Test: Modified root causes proof failure ───────────────────────────── */
