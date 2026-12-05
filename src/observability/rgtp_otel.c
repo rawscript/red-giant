@@ -22,6 +22,9 @@
 
 #include <string.h>
 #include <stdio.h>
+#ifndef _WIN32
+#include <time.h>
+#endif
 
 /* ── Span context ───────────────────────────────────────────────────────── */
 
