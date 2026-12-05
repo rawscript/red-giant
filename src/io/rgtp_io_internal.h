@@ -47,6 +47,8 @@ struct rgtp_socket_s {
     rgtp_io_backend_t backend;
     uint16_t          bound_port;
     bool              is_raw_ethernet;
+    rgtp_adapter_t    adapter;
+    uint16_t          adapter_sequence;
     rgtp_config_t     config;
     void             *transport_ctx;
     void            (*transport_destroy)(struct rgtp_socket_s *sock);
@@ -75,6 +77,25 @@ int rgtp_recvmmsg_batch(int sockfd, rgtp_iovec_t* msgs, int count);
 
 /** Enable UDP_SEGMENT (GSO) on @p sockfd with the given segment size. */
 void rgtp_socket_enable_gso(int sockfd, uint16_t segment_size);
+
+/* Optional completion backends.  They are initialised when a socket selects
+ * the backend and torn down with that socket; callers must not treat a tag as
+ * evidence that the platform feature is available. */
+#ifdef _WIN32
+rgtp_error_t rgtp_iocp_init(SOCKET sock);
+#else
+rgtp_error_t rgtp_iocp_init(int sock);
+#endif
+void rgtp_iocp_cleanup(void);
+rgtp_error_t rgtp_iouring_init(void);
+void rgtp_iouring_cleanup(void);
+
+ssize_t rgtp_socket_sendto(struct rgtp_socket_s* sock, const void* data,
+                           size_t length, int flags, const struct sockaddr* to,
+                           socklen_t to_len);
+ssize_t rgtp_socket_recvfrom(struct rgtp_socket_s* sock, void* data,
+                             size_t capacity, int flags, struct sockaddr* from,
+                             socklen_t* from_len);
 
 int rgtp_ccsds_send_packet(struct rgtp_socket_s* sock, const void* packet, size_t length);
 

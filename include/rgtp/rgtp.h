@@ -70,6 +70,13 @@ typedef SSIZE_T ssize_t;
 #define RGTP_ENCRYPTION_REQUIRED  0u
 #define RGTP_ENCRYPTION_DISABLED  1u
 
+/** Wire adapter used below the RGTP packet layer. */
+typedef enum rgtp_adapter {
+    RGTP_ADAPTER_UDP = 0,       /**< Native RGTP datagrams (default). */
+    RGTP_ADAPTER_KISS_AX25 = 1, /**< KISS-framed AX.25 UI frames over a datagram link. */
+    RGTP_ADAPTER_CCSDS_UDP = 2, /**< CCSDS Space Packets carried in UDP datagrams. */
+} rgtp_adapter_t;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -153,7 +160,7 @@ typedef struct rgtp_config {
     bool             merkle_proofs;    /**< Include per-chunk Merkle proofs in responses */
 
     /* Raw Ethernet mode */
-    bool             raw_ethernet;     /**< Use AF_PACKET raw Ethernet instead of UDP */
+    bool             raw_ethernet;     /**< Use Linux AF_PACKET raw Ethernet instead of UDP (Linux builds only) */
     uint8_t          eth_iface[16];    /**< Interface name for raw Ethernet (e.g. "eth0") */
     uint16_t         eth_vlan_id;      /**< 802.1Q VLAN ID (0 = untagged) */
     uint8_t          eth_vlan_pcp;     /**< 802.1Q Priority Code Point (0–7) for TSN */
@@ -195,6 +202,11 @@ typedef struct rgtp_config {
     uint32_t         encryption_mode;   /**< RGTP_ENCRYPTION_REQUIRED or RGTP_ENCRYPTION_DISABLED */
     const uint8_t*   aead_key;          /**< 32-byte out-of-band AEAD key when encryption is required */
     const uint8_t*   manifest_auth_key; /**< 32-byte out-of-band HMAC-SHA-256 key */
+
+    /* Wire adapter.  These fields are appended to preserve the v1 ABI. */
+    rgtp_adapter_t   adapter;           /**< UDP, KISS/AX.25, or CCSDS-over-UDP. */
+    char             ax25_source[7];   /**< AX.25 source callsign (six chars plus SSID digit, optional). */
+    char             ax25_destination[7]; /**< AX.25 destination callsign (optional). */
 } rgtp_config_t;
 
 /* ═══════════════════════════════════════════════════════════════════════════

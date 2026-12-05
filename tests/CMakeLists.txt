@@ -25,6 +25,7 @@ rgtp_add_test_exec(test_merkle     unit/test_merkle.c)
 rgtp_add_test_exec(test_replay     unit/test_replay.c)
 rgtp_add_test_exec(test_surface    unit/test_surface.c)
 rgtp_add_test_exec(test_wire       unit/test_wire.c)
+rgtp_add_test_exec(test_adapters   unit/test_adapters.c)
 
 # Integration & regression tests
 rgtp_add_test_exec(test_transfer    integration/test_transfer.c)

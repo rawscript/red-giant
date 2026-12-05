@@ -216,6 +216,13 @@ rgtp_error_t rgtp_socket_create(const rgtp_config_t *cfg,
     if (cfg) {
         sock->config = *cfg;
     }
+    sock->adapter = cfg ? cfg->adapter : RGTP_ADAPTER_UDP;
+    if (sock->adapter != RGTP_ADAPTER_UDP &&
+        sock->adapter != RGTP_ADAPTER_KISS_AX25 &&
+        sock->adapter != RGTP_ADAPTER_CCSDS_UDP) {
+        rgtp_free(sock);
+        return RGTP_ERR_INVALID_ARG;
+    }
 
     bool raw_eth = cfg && cfg->raw_ethernet;
     sock->is_raw_ethernet = raw_eth;
@@ -247,6 +254,24 @@ rgtp_error_t rgtp_socket_create(const rgtp_config_t *cfg,
         return err;
     }
 
+    /* A backend is selected only after its runtime initialisation succeeds.
+     * This prevents a socket from advertising IOCP/io_uring while all I/O is
+     * still using the basic path. */
+#ifdef _WIN32
+    if (sock->backend == RGTP_IO_IOCP) {
+        err = rgtp_iocp_init(sock->fd);
+        if (err != RGTP_OK) {
+            CLOSE_SOCKET(sock->fd);
+            rgtp_free(sock);
+            return err;
+        }
+    }
+#elif defined(RGTP_ENABLE_IOURING)
+    if (sock->backend == RGTP_IO_IOURING && rgtp_iouring_init() != RGTP_OK) {
+        sock->backend = RGTP_IO_SENDMMSG;
+    }
+#endif
+
     /* Enable GSO on Linux when available */
 #if defined(__linux__) && defined(UDP_SEGMENT)
     if (sock->backend == RGTP_IO_SENDMMSG) {
@@ -270,6 +295,11 @@ void rgtp_socket_destroy(rgtp_socket_t *sock)
         CLOSE_SOCKET(sock->fd);
         sock->fd = INVALID_SOCKET_FD;
     }
+#ifdef _WIN32
+    if (sock->backend == RGTP_IO_IOCP) rgtp_iocp_cleanup();
+#elif defined(RGTP_ENABLE_IOURING)
+    if (sock->backend == RGTP_IO_IOURING) rgtp_iouring_cleanup();
+#endif
     rgtp_free(sock);
 }
 

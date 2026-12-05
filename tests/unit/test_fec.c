@@ -134,6 +134,49 @@ static void test_rs_decode_too_many_erasures(void)
                 "Too many erasures must return RGTP_ERR_FEC_FAIL");
 }
 
+/* Exercise every legal erasure pattern for a small codeword.  This catches
+ * regressions where parity erasures work but erased source symbols do not. */
+static void test_rs_fault_injection_all_patterns(void)
+{
+    const uint8_t data[4] = {0x00, 0xD3, 0x7E, 0xA5};
+    uint8_t parity[3] = {0};
+    RGTP_ASSERT_OK(rgtp_rs_encode(4, 7, data, parity));
+
+    for (uint8_t mask = 1; mask < 128; mask++) {
+        uint8_t erased[3];
+        uint8_t count = 0;
+        for (uint8_t bit = 0; bit < 7; bit++) {
+            if ((mask & (uint8_t)(1u << bit)) != 0) erased[count++] = bit;
+        }
+        if (count > 3) continue;
+
+        uint8_t received[7];
+        uint8_t recovered[4] = {0};
+        memcpy(received, data, sizeof(data));
+        memcpy(received + sizeof(data), parity, sizeof(parity));
+        for (uint8_t i = 0; i < count; i++) received[erased[i]] = 0;
+
+        RGTP_ASSERT_OK(rgtp_rs_decode(4, 7, received, erased, count, recovered));
+        RGTP_ASSERT(memcmp(data, recovered, sizeof(data)) == 0,
+                    "Every correctable erasure pattern must reconstruct data");
+    }
+}
+
+static void test_rs_fault_injection_rejects_invalid_positions(void)
+{
+    uint8_t received[7] = {0};
+    uint8_t recovered[4] = {0};
+    const uint8_t duplicate[2] = {0, 0};
+    const uint8_t out_of_range[1] = {7};
+
+    RGTP_ASSERT_ERR(rgtp_rs_decode(4, 7, received, NULL, 1, recovered),
+                    RGTP_ERR_INVALID_ARG);
+    RGTP_ASSERT_ERR(rgtp_rs_decode(4, 7, received, duplicate, 2, recovered),
+                    RGTP_ERR_INVALID_ARG);
+    RGTP_ASSERT_ERR(rgtp_rs_decode(4, 7, received, out_of_range, 1, recovered),
+                    RGTP_ERR_INVALID_ARG);
+}
+
 static void test_rs_params_invalid(void)
 {
     uint8_t data[4] = {0};
@@ -220,6 +263,8 @@ int main(void)
     RGTP_RUN_TEST(test_rs_decode_no_erasures);
     RGTP_RUN_TEST(test_rs_decode_max_erasures);
     RGTP_RUN_TEST(test_rs_decode_too_many_erasures);
+    RGTP_RUN_TEST(test_rs_fault_injection_all_patterns);
+    RGTP_RUN_TEST(test_rs_fault_injection_rejects_invalid_positions);
     RGTP_RUN_TEST(test_rs_params_invalid);
     RGTP_RUN_TEST(test_adaptive_fec_increase);
     RGTP_RUN_TEST(test_adaptive_fec_decrease);

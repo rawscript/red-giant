@@ -27,7 +27,7 @@ jobs:
             cxx: g++-11
             crypto: libsodium
             sanitizer: asan-ubsan
-            cmake_extra: -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+            cflags: -fsanitize=address,undefined -fno-omit-frame-pointer
 
           # Ubuntu 22.04 — GCC 11 + OpenSSL + ASan/UBSan
           - os: ubuntu-22.04
@@ -36,7 +36,7 @@ jobs:
             cxx: g++-11
             crypto: openssl
             sanitizer: asan-ubsan
-            cmake_extra: -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+            cflags: -fsanitize=address,undefined -fno-omit-frame-pointer
 
           # Ubuntu 22.04 — Clang 14 + libsodium + ASan/UBSan
           - os: ubuntu-22.04
@@ -45,7 +45,7 @@ jobs:
             cxx: clang++-14
             crypto: libsodium
             sanitizer: asan-ubsan
-            cmake_extra: -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+            cflags: -fsanitize=address,undefined -fno-omit-frame-pointer
 
           # Ubuntu 22.04 — Clang 14 + libsodium + TSan
           - os: ubuntu-22.04
@@ -54,7 +54,7 @@ jobs:
             cxx: clang++-14
             crypto: libsodium
             sanitizer: tsan
-            cmake_extra: -DCMAKE_C_FLAGS="-fsanitize=thread -fno-omit-frame-pointer"
+            cflags: -fsanitize=thread -fno-omit-frame-pointer
 
           # Ubuntu 24.04 — GCC 13 + libsodium (latest Ubuntu)
           - os: ubuntu-24.04
@@ -63,7 +63,7 @@ jobs:
             cxx: g++-13
             crypto: libsodium
             sanitizer: none
-            cmake_extra: ""
+            cflags: ""
 
           # macOS 13 — Apple Clang + libsodium + ASan
           - os: macos-13
@@ -72,7 +72,7 @@ jobs:
             cxx: clang++
             crypto: libsodium
             sanitizer: asan
-            cmake_extra: -DCMAKE_C_FLAGS="-fsanitize=address"
+            cflags: -fsanitize=address
 
           # macOS 14 — Apple Clang + libsodium + ASan
           - os: macos-14
@@ -81,7 +81,7 @@ jobs:
             cxx: clang++
             crypto: libsodium
             sanitizer: asan
-            cmake_extra: -DCMAKE_C_FLAGS="-fsanitize=address"
+            cflags: -fsanitize=address
 
           # Windows Server 2022 — MSVC + OpenSSL (ASan not supported with MSVC in this config)
           - os: windows-2022
@@ -90,7 +90,7 @@ jobs:
             cxx: cl
             crypto: openssl
             sanitizer: none
-            cmake_extra: ""
+            cflags: ""
 
     steps:
       - uses: actions/checkout@v4
@@ -126,6 +126,7 @@ jobs:
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
+          CFLAGS: ${{ matrix.cflags }}
         shell: bash
         run: |
           cmake -B build -G Ninja \
@@ -134,7 +135,8 @@ jobs:
             -DRGTP_BUILD_TESTS=ON \
             -DRGTP_ENABLE_FEC=ON \
             -DRGTP_ENABLE_SIMD=ON \
-            ${{ matrix.cmake_extra }}
+            -DRGTP_ENABLE_SATELLITE=ON \
+            -DRGTP_TRANSPORT_CCSDS=ON
 
       - name: Configure (Windows)
         if: matrix.os == 'windows-2022'
@@ -146,6 +148,8 @@ jobs:
             -DRGTP_BUILD_TESTS=ON `
             -DRGTP_ENABLE_FEC=ON `
             -DRGTP_ENABLE_SIMD=ON `
+            -DRGTP_ENABLE_SATELLITE=ON `
+            -DRGTP_TRANSPORT_CCSDS=ON `
             '-DOPENSSL_ROOT_DIR=C:/Program Files/OpenSSL'
 
       - name: Build

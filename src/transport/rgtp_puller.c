@@ -128,7 +128,7 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
                            ? sizeof(struct sockaddr_in)
                            : sizeof(struct sockaddr_in6);
 
-    if (sendto(sock->fd, (const char*)send_buf, (int)send_len, 0,
+    if (rgtp_socket_sendto(sock, send_buf, send_len, 0,
                (const struct sockaddr*)server, server_len) < 0) {
         return RGTP_ERR_SOCKET;
     }
@@ -148,7 +148,7 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     struct sockaddr_storage from_addr;
     socklen_t from_len = sizeof(from_addr);
 
-    ssize_t n = recvfrom(sock->fd, (char*)recv_buf, sizeof(recv_buf), 0,
+    ssize_t n = rgtp_socket_recvfrom(sock, recv_buf, sizeof(recv_buf), 0,
                           (struct sockaddr*)&from_addr, &from_len);
     if (n <= 0) return RGTP_ERR_TIMEOUT;
 
@@ -255,7 +255,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
 
     uint64_t t_recv_start = pull_now_us();
 
-    ssize_t n = recvfrom(surface->sock->fd, (char*)recv_buf, sizeof(recv_buf), 0,
+    ssize_t n = rgtp_socket_recvfrom(surface->sock, recv_buf, sizeof(recv_buf), 0,
                           (struct sockaddr*)&from_addr, &from_len);
     if (n <= 0) {
         /* Send NAK for up to 64 missing chunks so the exposer can retransmit */
@@ -287,7 +287,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
                 socklen_t peer_len = (surface->peer.ss_family == AF_INET)
                                      ? sizeof(struct sockaddr_in)
                                      : sizeof(struct sockaddr_in6);
-                sendto(surface->sock->fd, (const char*)nak_buf, (int)nak_len, 0,
+                rgtp_socket_sendto(surface->sock, nak_buf, nak_len, 0,
                        (const struct sockaddr*)&surface->peer, peer_len);
                 atomic_fetch_add(&surface->nak_sent, 1u);
             }
@@ -450,8 +450,8 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
             socklen_t peer_len = surface->peer.ss_family == AF_INET
                                ? sizeof(struct sockaddr_in)
                                : sizeof(struct sockaddr_in6);
-            (void)sendto(surface->sock->fd, (const char*)request_buf,
-                         (int)request_len, 0,
+            (void)rgtp_socket_sendto(surface->sock, request_buf,
+                         request_len, 0,
                          (const struct sockaddr*)&surface->peer, peer_len);
         }
     }
@@ -484,7 +484,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
             socklen_t peer_len = (surface->peer.ss_family == AF_INET)
                                  ? sizeof(struct sockaddr_in)
                                  : sizeof(struct sockaddr_in6);
-            sendto(surface->sock->fd, (const char*)rr_buf, (int)rr_len, 0,
+            rgtp_socket_sendto(surface->sock, rr_buf, rr_len, 0,
                    (const struct sockaddr*)&surface->peer, peer_len);
         }
     }

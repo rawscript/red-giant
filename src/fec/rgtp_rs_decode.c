@@ -81,6 +81,9 @@ rgtp_error_t rgtp_rs_decode(uint8_t        k,
     }
 
     uint8_t t = (uint8_t)(n - k);
+    if (erasure_count != 0 && erasure_pos == NULL) {
+        return RGTP_ERR_INVALID_ARG;
+    }
     if (erasure_count > t) {
         return RGTP_ERR_FEC_FAIL;
     }
@@ -94,11 +97,11 @@ rgtp_error_t rgtp_rs_decode(uint8_t        k,
     if (erasure_pos != NULL) {
         for (uint8_t i = 0; i < erasure_count; i++) {
             uint8_t p = erasure_pos[i];
-            if (p < n && !erased[p]) {
-                erased[p] = 1;
-                if (num_erased >= t) return RGTP_ERR_FEC_FAIL;
-                erased_list[num_erased++] = p;
-            }
+            if (p >= n) return RGTP_ERR_INVALID_ARG;
+            if (erased[p]) return RGTP_ERR_INVALID_ARG;
+            erased[p] = 1;
+            if (num_erased >= t) return RGTP_ERR_FEC_FAIL;
+            erased_list[num_erased++] = p;
         }
     }
 

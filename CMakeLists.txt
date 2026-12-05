@@ -73,10 +73,18 @@ if(RGTP_ENABLE_SATELLITE)
 endif()
 
 if(RGTP_ENABLE_RAW_ETHERNET)
+    if(WIN32 OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "RGTP raw Ethernet is supported only on Linux (AF_PACKET). Windows/Npcap support is not part of this build.")
+    endif()
     add_compile_definitions(RGTP_ENABLE_RAW_ETHERNET=1)
 endif()
 
 if(RGTP_ENABLE_IOURING)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "RGTP_ENABLE_IOURING is supported only on Linux")
+    endif()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(LIBURING REQUIRED IMPORTED_TARGET liburing)
     add_compile_definitions(RGTP_ENABLE_IOURING=1)
 endif()
 
@@ -137,6 +145,7 @@ set(RGTP_SOURCES
     src/merkle/rgtp_merkle.c
     src/merkle/rgtp_merkle_hash.c
     src/io/rgtp_socket.c
+    src/io/rgtp_adapter.c
     src/io/rgtp_sendmmsg.c
     src/io/rgtp_raweth.c
     src/io/rgtp_iocp.c
@@ -199,6 +208,9 @@ foreach(tgt rgtp_shared rgtp_static)
         target_link_directories(${tgt} PRIVATE ${CRYPTO_LIBRARY_DIRS})
     endif()
     target_link_libraries(${tgt} PRIVATE ${CRYPTO_LIBRARIES})
+    if(RGTP_ENABLE_IOURING)
+        target_link_libraries(${tgt} PRIVATE PkgConfig::LIBURING)
+    endif()
     if(WIN32)
         target_link_libraries(${tgt} PRIVATE ws2_32 iphlpapi)
     else()

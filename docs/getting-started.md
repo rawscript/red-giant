@@ -16,7 +16,7 @@ This guide covers building the library from source, the core C API, and basic us
 Optional:
 - `cppcheck` and `clang-tidy` for static analysis targets
 - `io_uring` support requires Linux kernel 5.1+
-- Raw Ethernet mode requires Linux `AF_PACKET` or WinPcap/Npcap on Windows
+- Raw Ethernet mode requires Linux `AF_PACKET`; Windows/Npcap is not supported
 - Node.js 18 LTS, 20 LTS, or 22 LTS for the Node.js binding
 - Go 1.21+ for the Go binding
 - Python 3.9+ for the Python binding

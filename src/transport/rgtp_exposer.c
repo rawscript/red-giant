@@ -285,7 +285,7 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
     setsockopt(surface->sock->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 #endif
 
-    ssize_t n = recvfrom(surface->sock->fd,
+    ssize_t n = rgtp_socket_recvfrom(surface->sock,
                          (char*)recv_buf, sizeof(recv_buf), 0,
                          (struct sockaddr*)&peer_addr, &peer_len);
     if (n <= 0) {
@@ -383,7 +383,7 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
             }
             if (rgtp_serialize_packet(&chunk_pkt, send_buf, sizeof(send_buf),
                                        &out_len) == RGTP_OK) {
-                sendto(surface->sock->fd, (const char*)send_buf, (int)out_len, 0,
+                rgtp_socket_sendto(surface->sock, send_buf, out_len, 0,
                        (const struct sockaddr*)&peer_addr, peer_len);
                 atomic_fetch_add(&surface->bytes_sent, out_len);
                 atomic_fetch_add(&surface->chunks_sent, 1u);
@@ -413,7 +413,7 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
                                   manifest_pkt.manifest.auth_tag) == RGTP_OK &&
                 rgtp_serialize_packet(&manifest_pkt, send_buf, sizeof(send_buf),
                                       &manifest_len) == RGTP_OK) {
-                sendto(surface->sock->fd, (const char*)send_buf, (int)manifest_len, 0,
+                rgtp_socket_sendto(surface->sock, send_buf, manifest_len, 0,
                        (const struct sockaddr*)&peer_addr, peer_len);
             }
         }
@@ -460,7 +460,7 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
 
         if (rgtp_serialize_packet(&chunk_pkt, send_buf, sizeof(send_buf),
                                    &out_len) == RGTP_OK) {
-            sendto(surface->sock->fd, (const char*)send_buf, (int)out_len, 0,
+            rgtp_socket_sendto(surface->sock, send_buf, out_len, 0,
                    (const struct sockaddr*)&peer_addr, peer_len);
             atomic_fetch_add(&surface->bytes_sent, out_len);
             atomic_fetch_add(&surface->chunks_sent, 1u);
@@ -491,7 +491,7 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
                 parity_pkt.fec_parity.payload_len = (uint16_t)surface->fec_symbol_size;
                 size_t parity_len = 0;
                 if (rgtp_serialize_packet(&parity_pkt, send_buf, sizeof(send_buf), &parity_len) == RGTP_OK) {
-                    sendto(surface->sock->fd, (const char*)send_buf, (int)parity_len, 0,
+                    rgtp_socket_sendto(surface->sock, send_buf, parity_len, 0,
                            (const struct sockaddr*)&peer_addr, peer_len);
                     atomic_fetch_add(&surface->bytes_sent, parity_len);
                 }

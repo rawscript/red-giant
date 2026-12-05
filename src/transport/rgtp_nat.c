@@ -188,7 +188,7 @@ rgtp_error_t rgtp_send_keepalive(rgtp_surface_t* surface)
                          ? sizeof(struct sockaddr_in)
                          : sizeof(struct sockaddr_in6);
 
-    if (sendto(surface->sock->fd, (const char*)buf, (int)len, 0,
+    if (rgtp_socket_sendto(surface->sock, buf, len, 0,
                (const struct sockaddr*)&surface->peer, peer_len) < 0) {
         return RGTP_ERR_SOCKET;
     }

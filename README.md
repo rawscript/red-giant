@@ -7,7 +7,7 @@
 
 RGTP is an experimental UDP chunk transport with Merkle verification. Protocol version 2 supports encrypted transfers using caller-managed out-of-band keys and explicitly selected plaintext transfers for constrained deployments such as satellite links.
 
-> Production status: the core UDP transfer path is under active hardening. FEC transfer integration, middleware, bindings, HTTP/3 proxying, OpenTelemetry export, raw Ethernet on Windows, and mission-critical satellite operations are not production-ready.
+> Production status: the core UDP transfer path is under active hardening. FEC transfer integration, middleware, bindings, HTTP/3 proxying, OpenTelemetry export, and mission-critical satellite operations are not production-ready. Raw Ethernet is intentionally Linux-only (AF_PACKET); Windows/Npcap is not a supported transport.
 
 ---
 
@@ -537,7 +537,7 @@ rgtp-pull 192.168.1.10:9000 <exposure-id-hex> output.bin
 | macOS 13+ | Apple Clang 15+ | sendto/recvfrom | Full support |
 | Windows Server 2022 | MSVC 19.38+ | IOCP | Full support |
 | Raw Ethernet (Linux) | Any | AF_PACKET | Full support |
-| Raw Ethernet (Windows) | Any | WinPcap/Npcap | Requires WinPcap/Npcap |
+| Raw Ethernet (Windows) | — | — | Not supported |
 | Satellite/Space Links | Any | CCSDS native | Full support with RGTP_ENABLE_SATELLITE |
 
 ---

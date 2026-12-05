@@ -49,7 +49,10 @@ static void decode_aos_primary_header(const uint8_t* buffer, ccsds_aos_transfer_
     hdr->replay_flag = (buffer[5] >> 7) & 0x01;
     hdr->frame_count_usage_flag = (buffer[5] >> 6) & 0x01;
     hdr->reserved = (buffer[5] >> 4) & 0x03;
-    hdr->first_header_pointer = ((buffer[5] & 0x07) << 8) | buffer[6];
+    /* The six-octet AOS primary header ends at byte 5.  The first-header
+     * pointer belongs to the optional M_PDU header, which this compact frame
+     * codec does not emit; decoding byte 6 was an out-of-bounds read. */
+    hdr->first_header_pointer = 0;
 }
 
 static uint16_t aos_calculate_crc(const uint8_t* data, size_t length) {

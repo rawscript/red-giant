@@ -5,9 +5,9 @@
 #include <stdlib.h>
 
 #define CCSDS_TM_PRIMARY_HEADER_LEN 6
-#define CCSDS_TC_PRIMARY_HEADER_LEN 5
+#define CCSDS_TC_PRIMARY_HEADER_LEN 6
 #define CCSDS_TM_SECONDARY_HEADER_LEN 10
-#define CCSDS_TC_SECONDARY_HEADER_LEN 6
+#define CCSDS_TC_SECONDARY_HEADER_LEN 4
 
 typedef struct {
     uint8_t version;

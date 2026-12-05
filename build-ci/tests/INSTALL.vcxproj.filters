@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="D:\projects\red-giant\build-ci\CMakeFiles\55f07743b7beffb5340f53570eb7c39b\INSTALL_force.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{D948A63D-5842-388E-9945-7994B14E469C}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>
