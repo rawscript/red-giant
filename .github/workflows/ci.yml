@@ -202,9 +202,9 @@ jobs:
           # GitHub's Ubuntu image uses deb822 sources.  Restrict its Ubuntu
           # stanzas to amd64, while retaining the native archive for apt's
           # already-installed package dependencies.
-          if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-            sudo sed -i '/^Components:/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
-          fi
+          sudo sed -i -E '/^deb / s/^deb /deb [arch=amd64] /' /etc/apt/sources.list
+          sudo find /etc/apt -type f -name '*.sources' -exec \
+            sed -i '/^Components:/a Architectures: amd64' {} +
           printf 'deb [arch=%s] http://ports.ubuntu.com/ubuntu-ports jammy main universe\n' "$TARGET_ARCH" | \
             sudo tee /etc/apt/sources.list.d/target-ports.list >/dev/null
           printf 'deb [arch=%s] http://ports.ubuntu.com/ubuntu-ports jammy-updates main universe\n' "$TARGET_ARCH" | \

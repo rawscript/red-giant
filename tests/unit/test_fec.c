@@ -143,7 +143,7 @@ static void test_rs_fault_injection_all_patterns(void)
     RGTP_ASSERT_OK(rgtp_rs_encode(4, 7, data, parity));
 
     for (uint8_t mask = 1; mask < 128; mask++) {
-        uint8_t erased[3];
+        uint8_t erased[7];
         uint8_t count = 0;
         for (uint8_t bit = 0; bit < 7; bit++) {
             if ((mask & (uint8_t)(1u << bit)) != 0) erased[count++] = bit;
