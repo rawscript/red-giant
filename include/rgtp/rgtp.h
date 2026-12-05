@@ -553,7 +553,7 @@ rgtp_error_t rgtp_get_satellite_stats(const rgtp_surface_t* surface,
  * @param start_time  UTC timestamp of contact start (seconds since epoch).
  * @param end_time    UTC timestamp of contact end (seconds since epoch).
  * @param ground_station  Ground station identifier string.
- * @return RGTP_ERR_NOT_SUPPORTED until a physical telecommand transport is integrated.
+ * @return RGTP_OK or an error describing link availability or configuration.
  */
 rgtp_error_t rgtp_schedule_contact(rgtp_surface_t* surface,
                                    uint64_t start_time,

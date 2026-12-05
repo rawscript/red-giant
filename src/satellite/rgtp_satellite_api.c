@@ -255,7 +255,8 @@ rgtp_error_t rgtp_calculate_link_budget(const rgtp_surface_t* surface,
     if (!sat_ctx || !sat_ctx->initialized) {
         return RGTP_ERR_INVALID_ARG;
     }
-    return RGTP_ERR_NOT_SUPPORTED;
+    return rgtp_satellite_calculate_link_budget(sat_ctx, &surface->config,
+                                                 out_margin_db, out_ebno_db);
 }
 
 rgtp_error_t rgtp_configure_doppler(rgtp_surface_t* surface,

@@ -16,4 +16,5 @@
 #Local builds
 *.exe
 build-verify/
+build-satellite/
 .tools/

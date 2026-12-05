@@ -4,6 +4,8 @@
 #include <assert.h>
 #include <time.h>
 
+static const uint8_t test_manifest_key[32] = {1};
+
 static void test_satellite_init(void) {
     rgtp_config_t cfg = {
         .satellite_mode = true,
@@ -19,6 +21,8 @@ static void test_satellite_init(void) {
         .spacecraft_id = 42,
         .chunk_size = 1200,
         .window_size = 64,
+        .encryption_mode = RGTP_ENCRYPTION_DISABLED,
+        .manifest_auth_key = test_manifest_key,
         .fec_enabled = true,
     };
     
@@ -63,6 +67,8 @@ static void test_link_quality_update(void) {
         .max_ber = 0.0001f,
         .chunk_size = 1200,
         .window_size = 64,
+        .encryption_mode = RGTP_ENCRYPTION_DISABLED,
+        .manifest_auth_key = test_manifest_key,
     };
     
     rgtp_error_t err = rgtp_init();
@@ -103,6 +109,8 @@ static void test_contact_scheduling(void) {
         .space_link_type = RGTP_SPACE_LINK_SBAND,
         .chunk_size = 1200,
         .window_size = 64,
+        .encryption_mode = RGTP_ENCRYPTION_DISABLED,
+        .manifest_auth_key = test_manifest_key,
     };
     
     rgtp_error_t err = rgtp_init();
@@ -162,6 +170,8 @@ static void test_link_budget_calculation(void) {
         .space_link_type = RGTP_SPACE_LINK_KABAND,
         .chunk_size = 1200,
         .window_size = 64,
+        .encryption_mode = RGTP_ENCRYPTION_DISABLED,
+        .manifest_auth_key = test_manifest_key,
     };
     
     rgtp_error_t err = rgtp_init();
@@ -199,6 +209,8 @@ static void test_doppler_compensation(void) {
         .doppler_shift_hz = 10000,
         .chunk_size = 1200,
         .window_size = 64,
+        .encryption_mode = RGTP_ENCRYPTION_DISABLED,
+        .manifest_auth_key = test_manifest_key,
     };
     
     rgtp_error_t err = rgtp_init();
@@ -247,6 +259,8 @@ static void test_store_and_forward(void) {
         .store_and_forward = true,
         .chunk_size = 1200,
         .window_size = 64,
+        .encryption_mode = RGTP_ENCRYPTION_DISABLED,
+        .manifest_auth_key = test_manifest_key,
     };
     
     rgtp_error_t err = rgtp_init();
