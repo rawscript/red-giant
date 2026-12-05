@@ -5,6 +5,7 @@
 .vscode/*
 *.swp
 *.txt
+!tests/CMakeLists.txt
 *.o
 *.exe
 *.vs
@@ -14,3 +15,5 @@
 .rhezusport
 #Local builds
 *.exe
+build-verify/
+.tools/
