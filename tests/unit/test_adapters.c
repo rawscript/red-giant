@@ -28,11 +28,11 @@ static void test_adapter_round_trip(rgtp_adapter_t adapter)
     RGTP_ASSERT_OK(rgtp_socket_get_port(rx, &port));
     RGTP_ASSERT(port != 0, "receiver must expose an ephemeral UDP port");
 
-    struct sockaddr_in6 peer;
+    struct sockaddr_in peer;
     memset(&peer, 0, sizeof(peer));
-    peer.sin6_family = AF_INET6;
-    peer.sin6_addr = in6addr_loopback;
-    peer.sin6_port = htons(port);
+    peer.sin_family = AF_INET;
+    peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    peer.sin_port = htons(port);
     static const uint8_t expected[] = {0x52, 0x47, 0x54, 0x50, 0xc0, 0xdb, 0x00};
     RGTP_ASSERT(rgtp_socket_sendto(tx, expected, sizeof(expected), 0,
                                    (const struct sockaddr*)&peer, sizeof(peer)) == (ssize_t)sizeof(expected),
@@ -46,13 +46,6 @@ static void test_adapter_round_trip(rgtp_adapter_t adapter)
                                    (struct sockaddr*)&from, &from_len);
         if (got < 0) WAIT_MS(2);
     }
-    if (got < 0) fprintf(stderr, "  adapter receive returned %lld (socket error %d)\n", (long long)got,
-#ifdef _WIN32
-                          WSAGetLastError()
-#else
-                          errno
-#endif
-    );
     RGTP_ASSERT(got == (ssize_t)sizeof(expected), "adapter must restore original payload size");
     RGTP_ASSERT(memcmp(actual, expected, sizeof(expected)) == 0,
                 "adapter must restore original payload bytes");
@@ -60,12 +53,14 @@ static void test_adapter_round_trip(rgtp_adapter_t adapter)
     rgtp_socket_destroy(rx);
 }
 
+static void test_udp_round_trip(void) { test_adapter_round_trip(RGTP_ADAPTER_UDP); }
 static void test_kiss_ax25_round_trip(void) { test_adapter_round_trip(RGTP_ADAPTER_KISS_AX25); }
 static void test_ccsds_udp_round_trip(void) { test_adapter_round_trip(RGTP_ADAPTER_CCSDS_UDP); }
 
 int main(void)
 {
     RGTP_ASSERT_OK(rgtp_init());
+    RGTP_RUN_TEST(test_udp_round_trip);
     RGTP_RUN_TEST(test_kiss_ax25_round_trip);
     RGTP_RUN_TEST(test_ccsds_udp_round_trip);
     RGTP_PRINT_RESULTS();

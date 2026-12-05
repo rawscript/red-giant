@@ -1,26 +1,29 @@
-Start testing: Dec 05 21:02 E. Africa Standard Time
+Start testing: Dec 05 21:06 E. Africa Standard Time
 ----------------------------------------------------------
-8/18 Testing: test_adapters
-8/18 Test: test_adapters
-Command: "D:/projects/red-giant/build-ci/tests/Release/test_adapters.exe"
+9/18 Testing: test_transfer
+9/18 Test: test_transfer
+Command: "D:/projects/red-giant/build-ci/tests/Release/test_transfer.exe"
 Directory: D:/projects/red-giant/build-ci/tests
-"test_adapters" start time: Dec 05 21:02 E. Africa Standard Time
+"test_transfer" start time: Dec 05 21:06 E. Africa Standard Time
 Output:
 ----------------------------------------------------------
-  adapter receive returned -1 (socket error 10035)
-  FAIL [test_kiss_ax25_round_trip]: adapter must restore original payload size (line 56)
-  FAIL [test_kiss_ax25_round_trip]: adapter must restore original payload bytes (line 58)
-  adapter receive returned -1 (socket error 10035)
-  FAIL [test_ccsds_udp_round_trip]: adapter must restore original payload size (line 56)
-  FAIL [test_ccsds_udp_round_trip]: adapter must restore original payload bytes (line 58)
+  PASS test_transfer_1byte
+  PASS test_transfer_1kb
+  PASS test_transfer_1mb
+  PASS test_transfer_100mb
+  PASS test_transfer_1gb
+  PASS test_transfer_resume
+  PASS test_transfer_multi_puller_4
+  PASS test_transfer_multi_puller_64
+  PASS test_transfer_multi_puller_1024
 
-0 passed, 4 failed
+9 passed, 0 failed
 <end of output>
-Test time =   1.64 sec
+Test time =   0.12 sec
 ----------------------------------------------------------
-Test Failed.
-"test_adapters" end time: Dec 05 21:02 E. Africa Standard Time
-"test_adapters" time elapsed: 00:00:01
+Test Passed.
+"test_transfer" end time: Dec 05 21:06 E. Africa Standard Time
+"test_transfer" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Dec 05 21:02 E. Africa Standard Time
+End testing: Dec 05 21:06 E. Africa Standard Time
