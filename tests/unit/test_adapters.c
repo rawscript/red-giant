@@ -8,11 +8,12 @@
 #include <windows.h>
 #define WAIT_MS(ms) Sleep(ms)
 #else
-#include <time.h>
+#include <sys/select.h>
+#include <sys/time.h>
 static void wait_ms(long ms)
 {
-    const struct timespec delay = { ms / 1000, (ms % 1000) * 1000000L };
-    (void)nanosleep(&delay, NULL);
+    struct timeval delay = { ms / 1000, (ms % 1000) * 1000L };
+    (void)select(0, NULL, NULL, NULL, &delay);
 }
 #define WAIT_MS(ms) wait_ms(ms)
 #endif
