@@ -76,7 +76,9 @@ if(RGTP_ENABLE_RAW_ETHERNET)
     if(WIN32 OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
         message(FATAL_ERROR "RGTP raw Ethernet is supported only on Linux (AF_PACKET). Windows/Npcap support is not part of this build.")
     endif()
-    add_compile_definitions(RGTP_ENABLE_RAW_ETHERNET=1)
+    # AF_PACKET's ifreq, IFNAMSIZ and SO_PRIORITY are GNU/Linux interfaces
+    # hidden by _POSIX_C_SOURCE alone on glibc.
+    add_compile_definitions(RGTP_ENABLE_RAW_ETHERNET=1 _DEFAULT_SOURCE=1)
 endif()
 
 if(RGTP_ENABLE_IOURING)

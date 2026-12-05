@@ -93,6 +93,21 @@ static rgtp_error_t create_udp_socket(const rgtp_config_t *cfg,
     }
 
     set_reuseaddr(fd);
+    /* A pull request can produce a full window in one burst.  Keep enough
+     * queueing headroom for a default 64-chunk window on loopback and on
+     * hosts whose platform default receive queue is smaller than that burst. */
+    int udp_buffer_size = 1024 * 1024;
+#ifdef _WIN32
+    (void)setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (const char*)&udp_buffer_size,
+                     sizeof(udp_buffer_size));
+    (void)setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (const char*)&udp_buffer_size,
+                     sizeof(udp_buffer_size));
+#else
+    (void)setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &udp_buffer_size,
+                     sizeof(udp_buffer_size));
+    (void)setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &udp_buffer_size,
+                     sizeof(udp_buffer_size));
+#endif
     /* RGTP's current transfer loop is synchronous and applies SO_RCVTIMEO
      * immediately before each receive.  A non-blocking descriptor causes an
      * immediate would-block result that is indistinguishable from a real

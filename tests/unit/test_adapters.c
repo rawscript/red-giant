@@ -8,8 +8,13 @@
 #include <windows.h>
 #define WAIT_MS(ms) Sleep(ms)
 #else
-#include <unistd.h>
-#define WAIT_MS(ms) usleep((ms) * 1000)
+#include <time.h>
+static void wait_ms(long ms)
+{
+    const struct timespec delay = { ms / 1000, (ms % 1000) * 1000000L };
+    (void)nanosleep(&delay, NULL);
+}
+#define WAIT_MS(ms) wait_ms(ms)
 #endif
 
 static void test_adapter_round_trip(rgtp_adapter_t adapter)

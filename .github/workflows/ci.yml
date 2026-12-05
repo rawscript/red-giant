@@ -196,6 +196,12 @@ jobs:
           else
             TARGET_ARCH=armhf
           fi
+          # Limit the runner's existing repositories to its native architecture.
+          # Otherwise apt tries to fetch ARM packages from security.ubuntu.com,
+          # which does not publish them, before it can use ubuntu-ports.
+          sudo sed -i -E '/^deb / s/^deb /deb [arch=amd64] /' /etc/apt/sources.list
+          sudo find /etc/apt/sources.list.d -type f -name '*.list' -exec \
+            sed -i -E '/^deb / s/^deb /deb [arch=amd64] /' {} +
           printf 'deb [arch=%s] http://ports.ubuntu.com/ubuntu-ports jammy main universe\n' "$TARGET_ARCH" | \
             sudo tee /etc/apt/sources.list.d/target-ports.list >/dev/null
           printf 'deb [arch=%s] http://ports.ubuntu.com/ubuntu-ports jammy-updates main universe\n' "$TARGET_ARCH" | \

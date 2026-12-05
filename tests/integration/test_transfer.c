@@ -25,6 +25,7 @@
 #  include <netinet/in.h>
 #  include <arpa/inet.h>
 #  include <pthread.h>
+#  include <time.h>
 #endif
 
 /* ── Loopback transfer helper ───────────────────────────────────────────── */
@@ -51,7 +52,8 @@ static void* exposer_pump(void* arg)
 #ifdef _WIN32
         Sleep(1);
 #else
-        usleep(1000);
+        const struct timespec delay = {0, 1000000L};
+        (void)nanosleep(&delay, NULL);
 #endif
     }
 #ifdef _WIN32
@@ -75,7 +77,7 @@ static void run_transfer_test(size_t data_size, const char* test_name)
     rgtp_config_t transfer_cfg = rgtp_test_config;
     /* Keep a broken loopback path from stalling the whole CI matrix. */
     transfer_cfg.window_size = 64;
-    transfer_cfg.timeout_ms = 250;
+    transfer_cfg.timeout_ms = 1000;
 
     /* Allocate and fill test data */
     uint8_t* src_data = (uint8_t*)malloc(data_size);

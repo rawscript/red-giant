@@ -25,6 +25,7 @@
 #  include <linux/if_ether.h>
 #  include <net/if.h>
 #  include <arpa/inet.h>
+#  include <stdlib.h>
 #  include <string.h>
 #  include <unistd.h>
 #  include <errno.h>
