@@ -14,7 +14,7 @@ set(CMAKE_CXX_COMPILER ${CROSS_COMPILE}g++)
 set(CMAKE_AR           ${CROSS_COMPILE}ar)
 set(CMAKE_RANLIB       ${CROSS_COMPILE}ranlib)
 set(CMAKE_STRIP        ${CROSS_COMPILE}strip)
-set(CMAKE_FIND_ROOT_PATH /usr/aarch64-linux-gnu)
+set(CMAKE_FIND_ROOT_PATH /usr/aarch64-linux-gnu /usr)
 
 # Sysroot (optional — set if you have a dedicated sysroot)
 # set(CMAKE_SYSROOT /path/to/aarch64-sysroot)

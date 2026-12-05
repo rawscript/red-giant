@@ -14,7 +14,7 @@ set(CMAKE_CXX_COMPILER ${CROSS_COMPILE}g++)
 set(CMAKE_AR           ${CROSS_COMPILE}ar)
 set(CMAKE_RANLIB       ${CROSS_COMPILE}ranlib)
 set(CMAKE_STRIP        ${CROSS_COMPILE}strip)
-set(CMAKE_FIND_ROOT_PATH /usr/arm-linux-gnueabihf)
+set(CMAKE_FIND_ROOT_PATH /usr/arm-linux-gnueabihf /usr)
 
 # Sysroot (optional — set if you have a dedicated sysroot)
 # set(CMAKE_SYSROOT /path/to/arm-sysroot)

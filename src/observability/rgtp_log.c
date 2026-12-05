@@ -70,7 +70,7 @@ static uint64_t log_timestamp_ns(void)
     return t * 100u;   /* 100ns → ns */
 #else
     struct timespec ts;
-    clock_gettime(CLOCK_REALTIME, &ts);
+    if (timespec_get(&ts, TIME_UTC) != TIME_UTC) return 0;
     return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
 #endif
 }
