@@ -459,5 +459,38 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
         }
     }
 
+    if (surface->fec_enabled &&
+        (pkt.pull_request.flags & RGTP_PULL_FLAG_FEC_ENABLED) != 0) {
+        const uint8_t parity_symbols = (uint8_t)(surface->fec_n - surface->fec_k);
+        const uint32_t first_block = start_chunk / surface->fec_k;
+        const uint32_t last_chunk = start_chunk + window_size - 1u;
+        const uint32_t last_block = (last_chunk < start_chunk ? UINT32_MAX : last_chunk) /
+                                    surface->fec_k;
+        for (uint32_t block = first_block; block <= last_block; block++) {
+            if (block > UINT32_MAX / parity_symbols) break;
+            for (uint8_t parity_index = 0; parity_index < parity_symbols; parity_index++) {
+                const uint32_t parity_slot = block * parity_symbols + parity_index;
+                if (parity_slot >= surface->fec_parity_count || !surface->fec_parity[parity_slot]) continue;
+                rgtp_packet_t parity_pkt;
+                memset(&parity_pkt, 0, sizeof(parity_pkt));
+                parity_pkt.type = RGTP_PKT_FEC_PARITY;
+                memcpy(parity_pkt.fec_parity.exposure_id, surface->exposure_id, 16);
+                parity_pkt.fec_parity.block_index = block;
+                parity_pkt.fec_parity.parity_index = parity_index;
+                parity_pkt.fec_parity.fec_n = surface->fec_n;
+                parity_pkt.fec_parity.fec_k = surface->fec_k;
+                parity_pkt.fec_parity.payload = surface->fec_parity[parity_slot];
+                parity_pkt.fec_parity.payload_len = (uint16_t)surface->chunk_size;
+                size_t parity_len = 0;
+                if (rgtp_serialize_packet(&parity_pkt, send_buf, sizeof(send_buf), &parity_len) == RGTP_OK) {
+                    sendto(surface->sock->fd, (const char*)send_buf, (int)parity_len, 0,
+                           (const struct sockaddr*)&peer_addr, peer_len);
+                    atomic_fetch_add(&surface->bytes_sent, parity_len);
+                }
+            }
+            if (block == UINT32_MAX) break;
+        }
+    }
+
     return RGTP_OK;
 }

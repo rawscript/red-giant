@@ -115,7 +115,8 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     req.pull_request.window_size   = cfg ? cfg->window_size : 64u;
     req.pull_request.start_chunk   = 0;
     req.pull_request.loss_rate_q16 = 0;
-    req.pull_request.flags         = RGTP_PULL_FLAG_WANT_PROOF;
+    req.pull_request.flags         = RGTP_PULL_FLAG_WANT_PROOF |
+                                     (cfg->fec_enabled ? RGTP_PULL_FLAG_FEC_ENABLED : 0u);
     req.pull_request.version_min   = RGTP_PROTOCOL_VERSION;
     req.pull_request.version_max   = RGTP_PROTOCOL_VERSION;
 
@@ -389,7 +390,8 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         memcpy(request.pull_request.exposure_id, surface->exposure_id, 16);
         request.pull_request.window_size = request_window;
         request.pull_request.start_chunk = surface->window_base;
-        request.pull_request.flags = RGTP_PULL_FLAG_WANT_PROOF;
+        request.pull_request.flags = RGTP_PULL_FLAG_WANT_PROOF |
+                                     (surface->fec_enabled ? RGTP_PULL_FLAG_FEC_ENABLED : 0u);
         request.pull_request.version_min = RGTP_PROTOCOL_VERSION;
         request.pull_request.version_max = RGTP_PROTOCOL_VERSION;
         uint8_t request_buf[72];
