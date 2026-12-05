@@ -87,6 +87,7 @@ struct rgtp_surface_s {
     uint8_t          fec_n;
     uint8_t**        fec_parity;          /* parity chunks (exposer) */
     uint32_t         fec_parity_count;
+    uint32_t         fec_symbol_size;
 
     /* ── I/O ────────────────────────────────────────────────────────────── */
     rgtp_socket_t*   sock;
