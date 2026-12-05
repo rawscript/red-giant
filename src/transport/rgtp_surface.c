@@ -108,10 +108,7 @@ void rgtp_destroy_surface(rgtp_surface_t* surface)
 
     /* Free FEC parity chunks */
     if (surface->fec_parity) {
-        uint32_t parity_count = (surface->fec_n > surface->fec_k)
-                                ? (uint32_t)(surface->fec_n - surface->fec_k)
-                                : 0u;
-        for (uint32_t i = 0; i < parity_count; i++) {
+        for (uint32_t i = 0; i < surface->fec_parity_count; i++) {
             surface_free_ptr(surface, surface->fec_parity[i]);
         }
         surface_free_ptr(surface, surface->fec_parity);

@@ -24,6 +24,7 @@
 #include "../crypto/rgtp_crypto_internal.h"
 #include "../merkle/rgtp_merkle_internal.h"
 #include "../wire/rgtp_wire_internal.h"
+#include "../fec/rgtp_fec_internal.h"
 
 #include <string.h>
 #include <stdatomic.h>
@@ -87,9 +88,6 @@ rgtp_error_t rgtp_expose(rgtp_socket_t*       sock,
     }
     if (cfg == NULL || cfg->manifest_auth_key == NULL) {
         return RGTP_ERR_INVALID_ARG;
-    }
-    if (cfg && cfg->fec_enabled) {
-        return RGTP_ERR_NOT_SUPPORTED;
     }
 #ifndef RGTP_ENABLE_SATELLITE
     if (cfg && cfg->satellite_mode) {
@@ -171,6 +169,45 @@ rgtp_error_t rgtp_expose(rgtp_socket_t*       sock,
                 s->chunk_sizes[i] = pt_len;
             }
         }
+    }
+
+    if (cfg && cfg->fec_enabled) {
+        const uint8_t fec_k = cfg->fec_k ? cfg->fec_k : 223u;
+        const uint8_t fec_n = cfg->fec_n ? cfg->fec_n : 255u;
+        const uint8_t parity_symbols = (uint8_t)(fec_n - fec_k);
+        const uint32_t blocks = (chunk_count + fec_k - 1u) / fec_k;
+        if (blocks > UINT32_MAX / parity_symbols) {
+            err = RGTP_ERR_INVALID_ARG;
+            goto fail;
+        }
+        s->fec_parity_count = blocks * parity_symbols;
+        s->fec_parity = (uint8_t**)exposer_alloc(s, (size_t)s->fec_parity_count * sizeof(*s->fec_parity));
+        if (!s->fec_parity) { err = RGTP_ERR_NOMEM; goto fail; }
+        memset(s->fec_parity, 0, (size_t)s->fec_parity_count * sizeof(*s->fec_parity));
+        for (uint32_t i = 0; i < s->fec_parity_count; i++) {
+            s->fec_parity[i] = (uint8_t*)exposer_alloc(s, chunk_size);
+            if (!s->fec_parity[i]) { err = RGTP_ERR_NOMEM; goto fail; }
+        }
+        for (uint32_t block = 0; block < blocks; block++) {
+            for (uint32_t byte = 0; byte < chunk_size; byte++) {
+                uint8_t data_symbols[255] = {0};
+                uint8_t parity[127] = {0};
+                for (uint8_t symbol = 0; symbol < fec_k; symbol++) {
+                    const uint32_t index = block * fec_k + symbol;
+                    if (index < chunk_count && byte < s->chunk_sizes[index]) {
+                        data_symbols[symbol] = s->chunks[index][byte];
+                    }
+                }
+                err = rgtp_rs_encode(fec_k, fec_n, data_symbols, parity);
+                if (err != RGTP_OK) goto fail;
+                for (uint8_t symbol = 0; symbol < parity_symbols; symbol++) {
+                    s->fec_parity[block * parity_symbols + symbol][byte] = parity[symbol];
+                }
+            }
+        }
+        s->fec_enabled = true;
+        s->fec_k = fec_k;
+        s->fec_n = fec_n;
     }
 
     /* Step 4: Build Merkle tree over plaintext chunks */
