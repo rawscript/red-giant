@@ -14,6 +14,7 @@
 
 #include <string.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 /* ── Helpers ────────────────────────────────────────────────────────────── */
 
@@ -22,6 +23,13 @@ static uint8_t chunk_b[4] = {0x05, 0x06, 0x07, 0x08};
 static uint8_t chunk_c[4] = {0x09, 0x0A, 0x0B, 0x0C};
 static uint8_t chunk_d[4] = {0x0D, 0x0E, 0x0F, 0x10};
 static uint8_t chunk_e[4] = {0x11, 0x12, 0x13, 0x14};
+
+static void free_proofs(uint8_t** proofs, uint32_t count)
+{
+    if (!proofs) return;
+    for (uint32_t i = 0; i < count; i++) free(proofs[i]);
+    free(proofs);
+}
 
 /* ── Test: Single-chunk tree — root equals leaf hash ────────────────────── */
 static void test_merkle_single_chunk(void)
@@ -87,10 +95,7 @@ static void test_merkle_power_of_two(void)
         RGTP_ASSERT(err == RGTP_OK, "All proofs in 8-chunk tree must verify");
     }
 
-    /* Cleanup */
-    for (int i = 0; i < 8; i++) {
-        if (proofs && proofs[i]) { /* freed by caller */ }
-    }
+    free_proofs(proofs, 8);
 }
 
 /* ── Test: Non-power-of-2 tree (5 chunks, padded to 8) ─────────────────── */
@@ -105,6 +110,7 @@ static void test_merkle_non_power_of_two(void)
         chunks[i] = data[i];
         sizes[i]  = 8;
     }
+    free_proofs(proofs, 5);
 
     uint8_t   root[32];
     uint8_t** proofs = NULL;
@@ -140,6 +146,7 @@ static void test_merkle_proof_wrong_root(void)
                                            proofs[0], depth, 0, bad_root);
     RGTP_ASSERT(err == RGTP_ERR_MERKLE_FAIL,
                 "Modified root must cause RGTP_ERR_MERKLE_FAIL");
+    free_proofs(proofs, 2);
 }
 
 /* ── Test: Modified sibling hash causes proof failure ───────────────────── */
@@ -162,6 +169,7 @@ static void test_merkle_proof_wrong_sibling(void)
                                            bad_proof, depth, 0, root);
     RGTP_ASSERT(err == RGTP_ERR_MERKLE_FAIL,
                 "Modified sibling must cause RGTP_ERR_MERKLE_FAIL");
+    free_proofs(proofs, 2);
 }
 
 /* ── Test: Wrong chunk index causes proof failure ───────────────────────── */
@@ -180,6 +188,7 @@ static void test_merkle_proof_wrong_index(void)
                                            proofs[0], depth, 1, root);
     RGTP_ASSERT(err == RGTP_ERR_MERKLE_FAIL,
                 "Wrong chunk index must cause RGTP_ERR_MERKLE_FAIL");
+    free_proofs(proofs, 2);
 }
 
 /* ── Test: Domain separation — leaf hash != internal hash for same input ── */

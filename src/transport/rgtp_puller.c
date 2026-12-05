@@ -278,7 +278,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
             }
             nak.nak.chunk_indices = nak.nak.decoded_indices;
 
-            uint8_t nak_buf[300];
+            uint8_t nak_buf[24u + 64u * 4u + 32u];
             size_t  nak_len = 0;
             if (rgtp_serialize_packet(&nak, nak_buf, sizeof(nak_buf), &nak_len) == RGTP_OK &&
                 rgtp_metadata_mac(surface->manifest_auth_key, nak_buf, nak_len - 32u,

@@ -139,7 +139,7 @@ static int prop11_out_of_order_delivery(void)
     static uint32_t delivery_order[PROP11_MAX_CHUNKS];
 
     for (int iter = 0; iter < PROP11_ITERATIONS; iter++) {
-        uint32_t chunk_count = (uint32_t)(prng_next() % PROP11_MAX_CHUNKS) + 2;
+        uint32_t chunk_count = (uint32_t)(prng_next() % PROP11_MAX_CHUNKS) + 1;
         uint32_t tolerance   = (uint32_t)(prng_next() % 17); /* 0..16 */
 
         /* Build a shuffled arrival order */
