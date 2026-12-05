@@ -27,11 +27,11 @@ static void test_adapter_round_trip(rgtp_adapter_t adapter)
     uint16_t port = 0;
     RGTP_ASSERT_OK(rgtp_socket_get_port(rx, &port));
 
-    struct sockaddr_in peer;
+    struct sockaddr_in6 peer;
     memset(&peer, 0, sizeof(peer));
-    peer.sin_family = AF_INET;
-    peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    peer.sin_port = htons(port);
+    peer.sin6_family = AF_INET6;
+    peer.sin6_addr = in6addr_loopback;
+    peer.sin6_port = htons(port);
     static const uint8_t expected[] = {0x52, 0x47, 0x54, 0x50, 0xc0, 0xdb, 0x00};
     RGTP_ASSERT(rgtp_socket_sendto(tx, expected, sizeof(expected), 0,
                                    (const struct sockaddr*)&peer, sizeof(peer)) == (ssize_t)sizeof(expected),
@@ -45,6 +45,13 @@ static void test_adapter_round_trip(rgtp_adapter_t adapter)
                                    (struct sockaddr*)&from, &from_len);
         if (got < 0) WAIT_MS(2);
     }
+    if (got < 0) fprintf(stderr, "  adapter receive returned %lld (socket error %d)\n", (long long)got,
+#ifdef _WIN32
+                          WSAGetLastError()
+#else
+                          errno
+#endif
+    );
     RGTP_ASSERT(got == (ssize_t)sizeof(expected), "adapter must restore original payload size");
     RGTP_ASSERT(memcmp(actual, expected, sizeof(expected)) == 0,
                 "adapter must restore original payload bytes");

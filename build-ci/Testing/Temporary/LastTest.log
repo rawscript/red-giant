@@ -1,36 +1,26 @@
-Start testing: Dec 05 19:50 E. Africa Standard Time
+Start testing: Dec 05 20:06 E. Africa Standard Time
 ----------------------------------------------------------
-2/17 Testing: test_fec
-2/17 Test: test_fec
-Command: "D:/projects/red-giant/build-ci/tests/Release/test_fec.exe"
+8/18 Testing: test_adapters
+8/18 Test: test_adapters
+Command: "D:/projects/red-giant/build-ci/tests/Release/test_adapters.exe"
 Directory: D:/projects/red-giant/build-ci/tests
-"test_fec" start time: Dec 05 19:50 E. Africa Standard Time
+"test_adapters" start time: Dec 05 20:06 E. Africa Standard Time
 Output:
 ----------------------------------------------------------
-  PASS test_gf256_init_tables
-  PASS test_gf256_mul_identity
-  PASS test_gf256_mul_zero
-  PASS test_gf256_mul_inverse
-  PASS test_rs_encode_systematic
-  PASS test_rs_decode_no_erasures
-  PASS test_rs_decode_max_erasures
-  PASS test_rs_decode_too_many_erasures
-  PASS test_rs_fault_injection_all_patterns
-  PASS test_rs_fault_injection_rejects_invalid_positions
-  PASS test_rs_params_invalid
-  PASS test_adaptive_fec_increase
-  PASS test_adaptive_fec_decrease
-  PASS test_adaptive_fec_no_change
-  PASS test_adaptive_fec_cap_at_50pct
-  PASS test_adaptive_fec_floor_at_zero
+  adapter receive returned -1 (socket error 10035)
+  FAIL [test_kiss_ax25_round_trip]: adapter must restore original payload size (line 55)
+  FAIL [test_kiss_ax25_round_trip]: adapter must restore original payload bytes (line 57)
+  adapter receive returned -1 (socket error 10035)
+  FAIL [test_ccsds_udp_round_trip]: adapter must restore original payload size (line 55)
+  FAIL [test_ccsds_udp_round_trip]: adapter must restore original payload bytes (line 57)
 
-16 passed, 0 failed
+0 passed, 4 failed
 <end of output>
-Test time =   0.30 sec
+Test time =   1.62 sec
 ----------------------------------------------------------
-Test Passed.
-"test_fec" end time: Dec 05 19:50 E. Africa Standard Time
-"test_fec" time elapsed: 00:00:00
+Test Failed.
+"test_adapters" end time: Dec 05 20:06 E. Africa Standard Time
+"test_adapters" time elapsed: 00:00:01
 ----------------------------------------------------------
 
-End testing: Dec 05 19:50 E. Africa Standard Time
+End testing: Dec 05 20:06 E. Africa Standard Time

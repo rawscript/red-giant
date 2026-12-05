@@ -174,7 +174,10 @@ static rgtp_io_backend_t select_backend(bool raw_ethernet)
     if (raw_ethernet) return RGTP_IO_RAWETH;
 
 #ifdef _WIN32
-    return RGTP_IO_IOCP;
+    /* The synchronous transport loop owns recvfrom().  Do not post IOCP
+     * receives until that loop is completion-port driven, otherwise the IOCP
+     * queue consumes datagrams before RGTP can parse them. */
+    return RGTP_IO_BASIC;
 #elif defined(RGTP_ENABLE_IOURING)
     /* io_uring requires kernel 5.1+ — checked at runtime */
     return RGTP_IO_IOURING;
@@ -257,16 +260,7 @@ rgtp_error_t rgtp_socket_create(const rgtp_config_t *cfg,
     /* A backend is selected only after its runtime initialisation succeeds.
      * This prevents a socket from advertising IOCP/io_uring while all I/O is
      * still using the basic path. */
-#ifdef _WIN32
-    if (sock->backend == RGTP_IO_IOCP) {
-        err = rgtp_iocp_init(sock->fd);
-        if (err != RGTP_OK) {
-            CLOSE_SOCKET(sock->fd);
-            rgtp_free(sock);
-            return err;
-        }
-    }
-#elif defined(RGTP_ENABLE_IOURING)
+#if defined(RGTP_ENABLE_IOURING) && !defined(_WIN32)
     if (sock->backend == RGTP_IO_IOURING && rgtp_iouring_init() != RGTP_OK) {
         sock->backend = RGTP_IO_SENDMMSG;
     }
@@ -295,9 +289,7 @@ void rgtp_socket_destroy(rgtp_socket_t *sock)
         CLOSE_SOCKET(sock->fd);
         sock->fd = INVALID_SOCKET_FD;
     }
-#ifdef _WIN32
-    if (sock->backend == RGTP_IO_IOCP) rgtp_iocp_cleanup();
-#elif defined(RGTP_ENABLE_IOURING)
+#if defined(RGTP_ENABLE_IOURING) && !defined(_WIN32)
     if (sock->backend == RGTP_IO_IOURING) rgtp_iouring_cleanup();
 #endif
     rgtp_free(sock);
