@@ -76,7 +76,9 @@ static void run_transfer_test(size_t data_size, const char* test_name)
     (void)test_name;
     rgtp_config_t transfer_cfg = rgtp_test_config;
     /* Keep a broken loopback path from stalling the whole CI matrix. */
-    transfer_cfg.window_size = 64;
+    /* Keep each CI loopback burst below the smallest platform UDP queue.
+     * The protocol's public default remains 64 and is covered separately. */
+    transfer_cfg.window_size = 16;
     transfer_cfg.timeout_ms = 1000;
 
     /* Allocate and fill test data */
