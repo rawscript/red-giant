@@ -14,6 +14,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <stdatomic.h>
 
 #ifdef _WIN32
 #  include <winsock2.h>
@@ -37,7 +38,7 @@ typedef struct {
 
 typedef struct {
     rgtp_surface_t* surface;
-    volatile int running;
+    atomic_bool     running;
 } exposer_pump_t;
 
 #ifdef _WIN32
@@ -47,7 +48,7 @@ static void* exposer_pump(void* arg)
 #endif
 {
     exposer_pump_t* pump = (exposer_pump_t*)arg;
-    while (pump->running) {
+    while (atomic_load_explicit(&pump->running, memory_order_acquire)) {
         (void)rgtp_poll(pump->surface, 10);
 #ifdef _WIN32
         Sleep(1);
@@ -102,7 +103,9 @@ static void run_transfer_test(size_t data_size, const char* test_name)
     uint8_t exposure_id[16];
     RGTP_ASSERT_OK(rgtp_get_exposure_id(exposer_surface, exposure_id));
 
-    exposer_pump_t pump = { exposer_surface, 1 };
+    exposer_pump_t pump;
+    pump.surface = exposer_surface;
+    atomic_init(&pump.running, true);
 #ifdef _WIN32
     uintptr_t pump_thread = _beginthreadex(NULL, 0, exposer_pump, &pump, 0, NULL);
     RGTP_ASSERT(pump_thread != 0, "exposer worker must start");
@@ -181,7 +184,7 @@ static void run_transfer_test(size_t data_size, const char* test_name)
         }
     }
 
-    pump.running = 0;
+    atomic_store_explicit(&pump.running, false, memory_order_release);
 #ifdef _WIN32
     if (pump_thread) { WaitForSingleObject((HANDLE)pump_thread, 1000); CloseHandle((HANDLE)pump_thread); }
 #else
