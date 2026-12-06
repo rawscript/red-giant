@@ -60,26 +60,15 @@ static rgtp_error_t create_udp_socket(const rgtp_config_t *cfg,
                                        socket_fd_t *out_fd,
                                        uint16_t    *out_port)
 {
-    /* Windows runners frequently disable IPv6 loopback/dual-stack even when
-     * AF_INET6 creation succeeds.  Prefer the universally available IPv4
-     * path there; Unix platforms retain IPv6-first dual-stack behavior. */
-#ifdef _WIN32
+    /* Callers commonly provide an AF_INET peer.  macOS does not accept that
+     * address family on an AF_INET6 descriptor, even with dual-stack enabled,
+     * so prefer universally compatible IPv4 and retain IPv6 as a fallback. */
     socket_fd_t fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     int         family = AF_INET;
     if (fd == INVALID_SOCKET_FD) {
         fd = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
         family = AF_INET6;
     }
-#else
-    /* Try IPv6 dual-stack first, fall back to IPv4 */
-    socket_fd_t fd = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
-    int         family = AF_INET6;
-
-    if (fd == INVALID_SOCKET_FD) {
-        fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-        family = AF_INET;
-    }
-#endif
     if (fd == INVALID_SOCKET_FD) return RGTP_ERR_SOCKET;
 
     /* Enable dual-stack on IPv6 socket */
