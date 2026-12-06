@@ -65,8 +65,8 @@ jobs:
             sanitizer: none
             cflags: ""
 
-          # macOS 13 — Apple Clang + libsodium + ASan
-          - os: macos-13
+          # macOS 15 Intel — Apple Clang + libsodium + ASan
+          - os: macos-15-intel
             compiler: apple-clang
             cc: clang
             cxx: clang++
@@ -74,8 +74,8 @@ jobs:
             sanitizer: asan
             cflags: -fsanitize=address
 
-          # macOS 14 — Apple Clang + libsodium + ASan
-          - os: macos-14
+          # macOS 15 Apple Silicon — Apple Clang + libsodium + ASan
+          - os: macos-15
             compiler: apple-clang
             cc: clang
             cxx: clang++

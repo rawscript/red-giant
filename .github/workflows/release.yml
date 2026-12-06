@@ -27,7 +27,7 @@ jobs:
             cross: true
             toolchain: cmake/toolchains/aarch64-linux-gnu.cmake
             crypto: openssl
-          - os: macos-14
+          - os: macos-15
             arch: arm64
             artifact: librgtp-macos-arm64
             crypto: libsodium
