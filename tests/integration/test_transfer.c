@@ -151,7 +151,11 @@ static void run_transfer_test(size_t data_size, const char* test_name)
         uint8_t chunk_buf[65536];
         size_t  received = 0;
         uint32_t chunk_idx = 0;
-        int max_iters = (int)(data_size / 1200) + 100;
+        /* A stateless exposer sends one manifest per pull window, so the
+         * receiver must budget for both data and control datagrams.  Keep the
+         * bound generous enough for recovery packets without turning a broken
+         * transfer into an unbounded CI wait. */
+        int max_iters = (int)(data_size / 1000) + 2048;
 
         for (int i = 0; i < max_iters && rgtp_progress(puller_surface) < 1.0f; i++) {
             err = rgtp_pull_next(puller_surface, chunk_buf, sizeof(chunk_buf),

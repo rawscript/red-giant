@@ -14,7 +14,9 @@ set(CMAKE_CXX_COMPILER ${CROSS_COMPILE}g++)
 set(CMAKE_AR           ${CROSS_COMPILE}ar)
 set(CMAKE_RANLIB       ${CROSS_COMPILE}ranlib)
 set(CMAKE_STRIP        ${CROSS_COMPILE}strip)
-set(CMAKE_FIND_ROOT_PATH /usr/arm-linux-gnueabihf /usr)
+# Do not include /usr: it lets CMake select host libraries (for example
+# x86_64 libcrypto) even though package lookup is restricted to the root path.
+set(CMAKE_FIND_ROOT_PATH /usr/arm-linux-gnueabihf)
 
 # Sysroot (optional — set if you have a dedicated sysroot)
 # set(CMAKE_SYSROOT /path/to/arm-sysroot)
