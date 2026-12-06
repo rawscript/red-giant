@@ -8,6 +8,9 @@
 #include <windows.h>
 #define WAIT_MS(ms) Sleep(ms)
 #else
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <sys/select.h>
 #include <sys/time.h>
 static void wait_ms(long ms)
@@ -47,7 +50,7 @@ static void test_adapter_round_trip(rgtp_adapter_t adapter)
     struct sockaddr_in peer;
     memset(&peer, 0, sizeof(peer));
     peer.sin_family = AF_INET;
-    peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    peer.sin_addr.s_addr = htonl(0x7f000001u);
     peer.sin_port = htons(port);
     static const uint8_t expected[] = {0x52, 0x47, 0x54, 0x50, 0xc0, 0xdb, 0x00};
     RGTP_ASSERT(rgtp_socket_sendto(tx, expected, sizeof(expected), 0,

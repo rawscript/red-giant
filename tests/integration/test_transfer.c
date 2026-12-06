@@ -124,7 +124,7 @@ static void run_transfer_test(size_t data_size, const char* test_name)
     memset(&server_addr, 0, sizeof(server_addr));
     struct sockaddr_in* sa = (struct sockaddr_in*)&server_addr;
     sa->sin_family      = AF_INET;
-    sa->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    sa->sin_addr.s_addr = htonl(0x7f000001u);
     /* Get the exposer's bound port */
     uint16_t bound_port = 0;
     RGTP_ASSERT_OK(rgtp_socket_get_port(exposer_sock, &bound_port));
