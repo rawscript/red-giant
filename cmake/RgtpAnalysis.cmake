@@ -13,7 +13,8 @@ if(CPPCHECK_EXECUTABLE)
     add_custom_target(cppcheck
         COMMAND ${CPPCHECK_EXECUTABLE}
             --enable=all
-            --std=c17
+            # cppcheck 2.7 on the supported Ubuntu runner accepts C11, not C17.
+            --std=c11
             --suppress=missingIncludeSystem
             --suppress=unusedFunction
             --error-exitcode=1

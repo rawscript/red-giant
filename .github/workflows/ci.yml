@@ -218,6 +218,8 @@ jobs:
             -DCMAKE_TOOLCHAIN_FILE=${{ matrix.toolchain }} \
             -DCMAKE_BUILD_TYPE=Release \
             -DRGTP_CRYPTO_BACKEND=openssl \
+            -DOPENSSL_CRYPTO_LIBRARY=/usr/lib/${{ matrix.target }}/libcrypto.so \
+            -DOPENSSL_INCLUDE_DIR=/usr/include \
             -DRGTP_BUILD_TESTS=OFF
 
       - name: Build (cross)
@@ -326,8 +328,7 @@ jobs:
       - name: Generate coverage report
         run: |
           lcov --capture --directory build-cov \
-               --output-file coverage.info \
-               --ignore-errors mismatch
+               --output-file coverage.info
           lcov --remove coverage.info '/usr/*' '*/tests/*' \
                --output-file coverage-filtered.info
           lcov --summary coverage-filtered.info

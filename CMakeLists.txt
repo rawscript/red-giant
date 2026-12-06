@@ -248,7 +248,9 @@ endif()
 
 # Static analysis target
 add_custom_target(analyze
-    COMMAND cppcheck --enable=all --std=c17 ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include
+    # Ubuntu 22.04 ships cppcheck 2.7, whose newest accepted C dialect is C11.
+    # The project uses no post-C11 language features.
+    COMMAND cppcheck --enable=all --std=c11 ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include
     COMMENT "Running static analysis tools..."
 )
 
