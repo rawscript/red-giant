@@ -1,8 +1,14 @@
 version: 2
 updates:
-  # Keeps npm dependencies updated (package.json)
+  # Keeps workspace metadata updated.
   - package-ecosystem: "npm"
     directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # The published Node binding has its own lockfile and native build toolchain.
+  - package-ecosystem: "npm"
+    directory: "/bindings/node"
     schedule:
       interval: "weekly"
 
