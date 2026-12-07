@@ -81,6 +81,11 @@ static void run_transfer_test(size_t data_size, const char* test_name)
      * The protocol's public default remains 64 and is covered separately. */
     transfer_cfg.window_size = 16;
     transfer_cfg.timeout_ms = 1000;
+    /* Exercise FEC symbols as well as the repeated manifest emitted at each
+     * pull-window boundary. */
+    transfer_cfg.fec_enabled = true;
+    transfer_cfg.fec_k = 223;
+    transfer_cfg.fec_n = 255;
 
     /* Allocate and fill test data */
     uint8_t* src_data = (uint8_t*)malloc(data_size);

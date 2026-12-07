@@ -31,6 +31,7 @@
 
 #include <string.h>
 #include <stdatomic.h>
+#include <stdio.h>
 
 #ifdef _WIN32
 #  include <winsock2.h>
@@ -75,6 +76,20 @@ static int tag_equal(const uint8_t* left, const uint8_t* right, size_t len)
     uint8_t diff = 0;
     for (size_t i = 0; i < len; i++) diff |= left[i] ^ right[i];
     return diff == 0;
+}
+
+/* The manifest carries the chunk count but not the Merkle proof depth.  The
+ * depth is deterministic: it is log2 of the next power-of-two leaf count. */
+static uint32_t proof_depth_for_chunk_count(uint32_t chunk_count)
+{
+    uint64_t padded_count = 1u;
+    uint32_t depth = 0;
+
+    while (padded_count < chunk_count) {
+        padded_count <<= 1u;
+        depth++;
+    }
+    return depth;
 }
 
 static rgtp_error_t authenticate_pull_request(rgtp_packet_t* request,
@@ -183,6 +198,7 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     s->sock = sock;
     memcpy(s->exposure_id, exposure_id, 16);
     memcpy(s->merkle_root, m->merkle_root, 32);
+    s->proof_depth = proof_depth_for_chunk_count(m->chunk_count);
     s->encryption_enabled = encrypted;
     if (encrypted) {
         memcpy(s->key, cfg->aead_key, RGTP_AEAD_KEY_BYTES);
@@ -191,7 +207,10 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     memcpy(s->manifest_auth_key, cfg->manifest_auth_key, sizeof(s->manifest_auth_key));
     s->config.manifest_auth_key = NULL;
     memcpy(&s->peer, server, sizeof(struct sockaddr_storage));
-    s->fec_enabled = (m->fec_n > 0 && m->fec_k > 0);
+    /* FEC is negotiated by the pull request.  A server may support FEC while
+     * this puller intentionally has it disabled; do not begin requesting or
+     * parsing parity packets merely because the Manifest advertises support. */
+    s->fec_enabled = cfg->fec_enabled && (m->fec_n > 0 && m->fec_k > 0);
     s->fec_n       = m->fec_n;
     s->fec_k       = m->fec_k;
     if (s->fec_enabled) {
@@ -319,6 +338,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
             manifest->chunk_size != surface->chunk_size ||
             memcmp(manifest->merkle_root, surface->merkle_root,
                    sizeof(surface->merkle_root)) != 0) {
+            fprintf(stderr, "[DEBUG-a4f2] repeated manifest mismatch\n");
             return RGTP_ERR_INVALID_ARG;
         }
         err = rgtp_metadata_mac(surface->manifest_auth_key, recv_buf, 72,
@@ -350,6 +370,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
     /* Only accept chunk data packets */
     if (pkt.type != RGTP_PKT_CHUNK_DATA &&
         pkt.type != RGTP_PKT_CHUNK_DATA_WITH_PROOF) {
+        fprintf(stderr, "[DEBUG-a4f2] unexpected packet type=%u\n", (unsigned)pkt.type);
         return RGTP_ERR_INVALID_ARG;
     }
 
@@ -374,6 +395,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
 
     /* Validate Exposure_ID */
     if (memcmp(pkt.chunk_data.exposure_id, surface->exposure_id, 16) != 0) {
+        fprintf(stderr, "[DEBUG-a4f2] chunk exposure mismatch index=%u\n", chunk_index);
         return RGTP_ERR_INVALID_ARG;
     }
 
@@ -432,6 +454,8 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
     rgtp_replay_result_t replay = rgtp_replay_check_and_set(&surface->replay,
                                                               chunk_index);
     if (replay != RGTP_REPLAY_ACCEPT) {
+        fprintf(stderr, "[DEBUG-a4f2] replay rejection index=%u result=%u base=%u\n",
+                chunk_index, (unsigned)replay, surface->replay.base);
         rgtp_free(pt_tmp);
         return RGTP_ERR_INVALID_ARG;
     }
