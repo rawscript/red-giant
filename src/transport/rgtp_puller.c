@@ -304,6 +304,32 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         return err;
     }
 
+    /* The exposer is stateless and sends a fresh manifest for every pull
+     * window.  After the first window, that manifest shares the UDP receive
+     * queue with the next chunk burst.  It is control traffic, not a chunk;
+     * validate that it still describes this exposure, then let the caller
+     * poll again for a data packet. */
+    if (pkt.type == RGTP_PKT_MANIFEST) {
+        const rgtp_manifest_t* manifest = &pkt.manifest;
+        uint8_t expected_tag[32];
+
+        if (memcmp(manifest->exposure_id, surface->exposure_id, 16) != 0 ||
+            manifest->total_size != surface->total_size ||
+            manifest->chunk_count != surface->chunk_count ||
+            manifest->chunk_size != surface->chunk_size ||
+            memcmp(manifest->merkle_root, surface->merkle_root,
+                   sizeof(surface->merkle_root)) != 0) {
+            return RGTP_ERR_INVALID_ARG;
+        }
+        err = rgtp_metadata_mac(surface->manifest_auth_key, recv_buf, 72,
+                                expected_tag);
+        if (err != RGTP_OK ||
+            !tag_equal(expected_tag, manifest->auth_tag, sizeof(expected_tag))) {
+            return RGTP_ERR_AUTH_FAIL;
+        }
+        return RGTP_ERR_TIMEOUT;
+    }
+
     if (pkt.type == RGTP_PKT_FEC_PARITY) {
         const rgtp_fec_parity_t* parity = &pkt.fec_parity;
         const uint8_t parity_symbols = (uint8_t)(surface->fec_n - surface->fec_k);

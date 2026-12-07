@@ -1,0 +1,8 @@
+{
+	"InstallScripts" : 
+	[
+		"D:/projects/red-giant/build-live/cmake_install.cmake",
+		"D:/projects/red-giant/build-live/tests/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

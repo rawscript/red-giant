@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="D:\projects\red-giant\build-phone-test\CMakeFiles\b7e1201e471a679301c28d726c7eecb4\INSTALL_force.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{762049EC-3F50-30E2-B0DB-9CE6664C2861}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

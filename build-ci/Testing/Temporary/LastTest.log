@@ -1,29 +1,39 @@
-Start testing: Dec 05 21:09 E. Africa Standard Time
+Start testing: Dec 07 19:14 E. Africa Standard Time
 ----------------------------------------------------------
 9/18 Testing: test_transfer
 9/18 Test: test_transfer
-Command: "D:/projects/red-giant/build-ci/tests/Release/test_transfer.exe"
+Command: "D:/projects/red-giant/build-ci/tests/Debug/test_transfer.exe"
 Directory: D:/projects/red-giant/build-ci/tests
-"test_transfer" start time: Dec 05 21:09 E. Africa Standard Time
+"test_transfer" start time: Dec 07 19:14 E. Africa Standard Time
 Output:
 ----------------------------------------------------------
-  FAIL [test_transfer_1byte]: err returned Operation timed out (line 125)
-  FAIL [test_transfer_1kb]: err returned Operation timed out (line 125)
-  FAIL [test_transfer_1mb]: err returned Operation timed out (line 125)
-  PASS test_transfer_100mb
-  PASS test_transfer_1gb
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_1byte]: err returned Operation timed out (line 150)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_1kb]: err returned Operation timed out (line 150)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_1mb]: err returned Operation timed out (line 150)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_8mb]: err returned Operation timed out (line 150)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_32mb]: err returned Operation timed out (line 150)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_repeated_exposures]: err returned Operation timed out (line 150)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_repeated_exposures]: err returned Operation timed out (line 150)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_repeated_exposures]: err returned Operation timed out (line 150)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_repeated_exposures]: err returned Operation timed out (line 150)
   PASS test_transfer_resume
-  PASS test_transfer_multi_puller_4
-  PASS test_transfer_multi_puller_64
-  PASS test_transfer_multi_puller_1024
 
-6 passed, 3 failed
+1 passed, 9 failed
 <end of output>
-Test time =  15.23 sec
+Test time =  10.38 sec
 ----------------------------------------------------------
 Test Failed.
-"test_transfer" end time: Dec 05 21:09 E. Africa Standard Time
-"test_transfer" time elapsed: 00:00:15
+"test_transfer" end time: Dec 07 19:14 E. Africa Standard Time
+"test_transfer" time elapsed: 00:00:10
 ----------------------------------------------------------
 
-End testing: Dec 05 21:09 E. Africa Standard Time
+End testing: Dec 07 19:14 E. Africa Standard Time

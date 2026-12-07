@@ -164,6 +164,8 @@ static void run_transfer_test(size_t data_size, const char* test_name)
             err = rgtp_pull_next(puller_surface, chunk_buf, sizeof(chunk_buf),
                                   &received, &chunk_idx);
             if (err == RGTP_ERR_TIMEOUT) continue;
+            RGTP_ASSERT_OK(err);
+            if (err != RGTP_OK) break;
         }
 
         if (rgtp_progress(puller_surface) != 1.0f) {

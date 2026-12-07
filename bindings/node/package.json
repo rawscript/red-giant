@@ -42,10 +42,10 @@
   "license": "MIT",
   "gypfile": true,
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=20.17.0"
   },
   "dependencies": {
-    "node-gyp": "^10.0.0"
+    "node-gyp": "^12.4.0"
   },
   "devDependencies": {
     "node-addon-api": "^8.0.0"

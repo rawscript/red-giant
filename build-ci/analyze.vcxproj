@@ -108,7 +108,7 @@
     <CustomBuild Include="D:\projects\red-giant\build-ci\CMakeFiles\b720ac0c4433e1603e95585bcdc5b1d4\analyze.rule">
       <Message Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Running static analysis tools...</Message>
       <Command Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">setlocal
-cppcheck --enable=all --std=c17 D:/projects/red-giant/src D:/projects/red-giant/include
+cppcheck --enable=all --std=c11 D:/projects/red-giant/src D:/projects/red-giant/include
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
@@ -122,7 +122,7 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <VerifyInputsAndOutputsExist Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">false</VerifyInputsAndOutputsExist>
       <Message Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Running static analysis tools...</Message>
       <Command Condition="'$(Configuration)|$(Platform)'=='Release|x64'">setlocal
-cppcheck --enable=all --std=c17 D:/projects/red-giant/src D:/projects/red-giant/include
+cppcheck --enable=all --std=c11 D:/projects/red-giant/src D:/projects/red-giant/include
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
@@ -136,7 +136,7 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <VerifyInputsAndOutputsExist Condition="'$(Configuration)|$(Platform)'=='Release|x64'">false</VerifyInputsAndOutputsExist>
       <Message Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">Running static analysis tools...</Message>
       <Command Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">setlocal
-cppcheck --enable=all --std=c17 D:/projects/red-giant/src D:/projects/red-giant/include
+cppcheck --enable=all --std=c11 D:/projects/red-giant/src D:/projects/red-giant/include
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone
@@ -150,7 +150,7 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <VerifyInputsAndOutputsExist Condition="'$(Configuration)|$(Platform)'=='MinSizeRel|x64'">false</VerifyInputsAndOutputsExist>
       <Message Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">Running static analysis tools...</Message>
       <Command Condition="'$(Configuration)|$(Platform)'=='RelWithDebInfo|x64'">setlocal
-cppcheck --enable=all --std=c17 D:/projects/red-giant/src D:/projects/red-giant/include
+cppcheck --enable=all --std=c11 D:/projects/red-giant/src D:/projects/red-giant/include
 if %errorlevel% neq 0 goto :cmEnd
 :cmEnd
 endlocal &amp; call :cmErrorLevel %errorlevel% &amp; goto :cmDone

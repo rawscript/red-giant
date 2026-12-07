@@ -1,5 +1,5 @@
 # Red Giant Transport Protocol (RGTP)
-
+[[NOTE THE KEYS in ROOT are tests KEYS ]]
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![C17](https://img.shields.io/badge/language-C17-blue)](#)
 [![CMake 3.20+](https://img.shields.io/badge/build-CMake%203.20%2B-green)](#building)
