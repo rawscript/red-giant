@@ -31,7 +31,6 @@
 
 #include <string.h>
 #include <stdatomic.h>
-#include <stdio.h>
 
 #ifdef _WIN32
 #  include <winsock2.h>
@@ -338,7 +337,6 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
             manifest->chunk_size != surface->chunk_size ||
             memcmp(manifest->merkle_root, surface->merkle_root,
                    sizeof(surface->merkle_root)) != 0) {
-            fprintf(stderr, "[DEBUG-a4f2] repeated manifest mismatch\n");
             return RGTP_ERR_INVALID_ARG;
         }
         err = rgtp_metadata_mac(surface->manifest_auth_key, recv_buf, 72,
@@ -370,7 +368,6 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
     /* Only accept chunk data packets */
     if (pkt.type != RGTP_PKT_CHUNK_DATA &&
         pkt.type != RGTP_PKT_CHUNK_DATA_WITH_PROOF) {
-        fprintf(stderr, "[DEBUG-a4f2] unexpected packet type=%u\n", (unsigned)pkt.type);
         return RGTP_ERR_INVALID_ARG;
     }
 
@@ -395,7 +392,6 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
 
     /* Validate Exposure_ID */
     if (memcmp(pkt.chunk_data.exposure_id, surface->exposure_id, 16) != 0) {
-        fprintf(stderr, "[DEBUG-a4f2] chunk exposure mismatch index=%u\n", chunk_index);
         return RGTP_ERR_INVALID_ARG;
     }
 
@@ -454,8 +450,6 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
     rgtp_replay_result_t replay = rgtp_replay_check_and_set(&surface->replay,
                                                               chunk_index);
     if (replay != RGTP_REPLAY_ACCEPT) {
-        fprintf(stderr, "[DEBUG-a4f2] replay rejection index=%u result=%u base=%u\n",
-                chunk_index, (unsigned)replay, surface->replay.base);
         rgtp_free(pt_tmp);
         return RGTP_ERR_INVALID_ARG;
     }

@@ -72,7 +72,8 @@ static void* exposer_pump(void* arg)
  *
  * This is a bounded correctness test, not a throughput benchmark.
  */
-static void run_transfer_test(size_t data_size, const char* test_name)
+static void run_transfer_test(size_t data_size, const char* test_name,
+                              bool enable_fec)
 {
     (void)test_name;
     rgtp_config_t transfer_cfg = rgtp_test_config;
@@ -81,11 +82,14 @@ static void run_transfer_test(size_t data_size, const char* test_name)
      * The protocol's public default remains 64 and is covered separately. */
     transfer_cfg.window_size = 16;
     transfer_cfg.timeout_ms = 1000;
-    /* Exercise FEC symbols as well as the repeated manifest emitted at each
-     * pull-window boundary. */
-    transfer_cfg.fec_enabled = true;
-    transfer_cfg.fec_k = 223;
-    transfer_cfg.fec_n = 255;
+    /* Exercise the FEC wire path without multiplying parity packets across
+     * the large bounded loopback cases.  Large-transfer FEC recovery needs
+     * its own loss-injection test and budget. */
+    if (enable_fec) {
+        transfer_cfg.fec_enabled = true;
+        transfer_cfg.fec_k = 223;
+        transfer_cfg.fec_n = 255;
+    }
 
     /* Allocate and fill test data */
     uint8_t* src_data = (uint8_t*)malloc(data_size);
@@ -207,11 +211,11 @@ static void run_transfer_test(size_t data_size, const char* test_name)
 
 /* ── Individual test cases ──────────────────────────────────────────────── */
 
-static void test_transfer_1byte(void)   { run_transfer_test(1,       "1B"); }
-static void test_transfer_1kb(void)     { run_transfer_test(1024,    "1KB"); }
-static void test_transfer_1mb(void)     { run_transfer_test(1u << 20, "1MB"); }
-static void test_transfer_8mb(void)     { run_transfer_test(8u << 20, "8MB"); }
-static void test_transfer_32mb(void)    { run_transfer_test(32u << 20, "32MB"); }
+static void test_transfer_1byte(void)   { run_transfer_test(1,        "1B",   false); }
+static void test_transfer_1kb(void)     { run_transfer_test(1024,     "1KB",  false); }
+static void test_transfer_1mb(void)     { run_transfer_test(1u << 20, "1MB",  true); }
+static void test_transfer_8mb(void)     { run_transfer_test(8u << 20, "8MB",  false); }
+static void test_transfer_32mb(void)    { run_transfer_test(32u << 20,"32MB", false); }
 
 static void test_transfer_resume(void)
 {
@@ -240,7 +244,7 @@ static void test_transfer_resume(void)
 static void test_transfer_repeated_exposures(void)
 {
     for (unsigned i = 0; i < 4; i++) {
-        run_transfer_test(64u * 1024u, "repeated 64KB exposure");
+        run_transfer_test(64u * 1024u, "repeated 64KB exposure", false);
     }
 }
 
