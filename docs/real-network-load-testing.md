@@ -1,7 +1,10 @@
 # Real-network load testing
 
-Use two disposable hosts on the same LAN or in the same cloud region. Do not
-expose the test port publicly without a firewall rule and unique per-test keys.
+Use two disposable hosts on the same LAN or in the same cloud region. For an
+Internet test, the exposer must have a publicly routable UDP address and an
+inbound firewall rule; the current examples do not automatically traverse NAT
+or client-isolated Wi-Fi. Do not expose the test port publicly without unique
+per-test keys.
 
 ## Prepare both hosts
 

@@ -46,7 +46,7 @@ RGTP is an experimental UDP chunk transport with Merkle verification. Protocol v
 | IOCP backend (Windows) | ✅ Complete |
 | AF_PACKET raw Ethernet + TSN 802.1Q | ✅ Complete |
 | Priority scheduling (levels 0–7) + jitter buffer | ✅ Complete |
-| STUN hole punching + TURN relay fallback | ✅ Complete |
+| NAT discovery helper (STUN); application-provided rendezvous/relay required | ⚠️ Partial |
 | Embedded memory profile (arena allocator) | ✅ Complete |
 | Prometheus metrics registry | ✅ Complete |
 | OpenTelemetry span emission | ✅ Complete |

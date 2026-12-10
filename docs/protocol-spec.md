@@ -383,10 +383,12 @@ On Windows, WinPcap or Npcap is required.
 
 ## 9. NAT Traversal
 
-- **UDP hole punching** — STUN-based procedure for NAT traversal when both exposer and puller are behind NATs.
-- **TURN relay fallback** — activated when direct UDP connectivity fails within 5 seconds.
-- **NAT rebinding detection** — STUN binding refresh detects IP/port changes; transfer resumes from the last acknowledged chunk.
-- **Keepalive** — puller sends a Keepalive packet every 25 seconds to maintain NAT binding state.
+The core library includes a STUN address-discovery helper and puller keepalive
+packets.  The public file-transfer examples currently require the exposer to
+be reachable on UDP: they do not provide rendezvous signaling, automated hole
+punching, or a TURN relay client.  Deployments behind NAT or client-isolated
+networks must use a publicly reachable exposer or an application-provided,
+authenticated relay until those features are integrated into the public API.
 
 ---
 
