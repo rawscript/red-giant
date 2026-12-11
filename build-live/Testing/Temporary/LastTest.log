@@ -1,10 +1,26 @@
-Start testing: Dec 07 20:44 E. Africa Standard Time
+Start testing: Dec 11 15:34 E. Africa Standard Time
 ----------------------------------------------------------
+Unable to find executable: D:/projects/red-giant/build-live/tests/Release/test_fec.exe
+2/17 Testing: test_fec
+2/17 Test: test_fec
+Command: ""
+Directory: D:/projects/red-giant/build-live/tests
+"test_fec" start time: 
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_fec" end time: Dec 11 15:34 E. Africa Standard Time
+"test_fec" time elapsed: 00:00:00
+----------------------------------------------------------
+
 9/17 Testing: test_transfer
 9/17 Test: test_transfer
 Command: "D:/projects/red-giant/build-live/tests/Release/test_transfer.exe"
 Directory: D:/projects/red-giant/build-live/tests
-"test_transfer" start time: Dec 07 20:44 E. Africa Standard Time
+"test_transfer" start time: Dec 11 15:34 E. Africa Standard Time
 Output:
 ----------------------------------------------------------
   handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
@@ -29,11 +45,11 @@ Output:
 
 1 passed, 9 failed
 <end of output>
-Test time =  10.15 sec
+Test time =  10.60 sec
 ----------------------------------------------------------
 Test Failed.
-"test_transfer" end time: Dec 07 20:44 E. Africa Standard Time
+"test_transfer" end time: Dec 11 15:34 E. Africa Standard Time
 "test_transfer" time elapsed: 00:00:10
 ----------------------------------------------------------
 
-End testing: Dec 07 20:44 E. Africa Standard Time
+End testing: Dec 11 15:34 E. Africa Standard Time
