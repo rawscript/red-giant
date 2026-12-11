@@ -1,0 +1,39 @@
+Start testing: Dec 07 20:44 E. Africa Standard Time
+----------------------------------------------------------
+9/17 Testing: test_transfer
+9/17 Test: test_transfer
+Command: "D:/projects/red-giant/build-live/tests/Release/test_transfer.exe"
+Directory: D:/projects/red-giant/build-live/tests
+"test_transfer" start time: Dec 07 20:44 E. Africa Standard Time
+Output:
+----------------------------------------------------------
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_1byte]: err returned Operation timed out (line 159)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_1kb]: err returned Operation timed out (line 159)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_1mb]: err returned Operation timed out (line 159)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_8mb]: err returned Operation timed out (line 159)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_32mb]: err returned Operation timed out (line 159)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_repeated_exposures]: err returned Operation timed out (line 159)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_repeated_exposures]: err returned Operation timed out (line 159)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_repeated_exposures]: err returned Operation timed out (line 159)
+  handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
+  FAIL [test_transfer_repeated_exposures]: err returned Operation timed out (line 159)
+  PASS test_transfer_resume
+
+1 passed, 9 failed
+<end of output>
+Test time =  10.15 sec
+----------------------------------------------------------
+Test Failed.
+"test_transfer" end time: Dec 07 20:44 E. Africa Standard Time
+"test_transfer" time elapsed: 00:00:10
+----------------------------------------------------------
+
+End testing: Dec 07 20:44 E. Africa Standard Time

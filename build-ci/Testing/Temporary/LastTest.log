@@ -1,10 +1,10 @@
-Start testing: Dec 07 19:14 E. Africa Standard Time
+Start testing: Dec 07 20:41 E. Africa Standard Time
 ----------------------------------------------------------
 9/18 Testing: test_transfer
 9/18 Test: test_transfer
 Command: "D:/projects/red-giant/build-ci/tests/Debug/test_transfer.exe"
 Directory: D:/projects/red-giant/build-ci/tests
-"test_transfer" start time: Dec 07 19:14 E. Africa Standard Time
+"test_transfer" start time: Dec 07 20:41 E. Africa Standard Time
 Output:
 ----------------------------------------------------------
   handshake diagnostics: requests=0 malformed=0 auth_rejects=0 exposure_mismatches=0 manifests=0 chunks_sent=0
@@ -29,11 +29,11 @@ Output:
 
 1 passed, 9 failed
 <end of output>
-Test time =  10.38 sec
+Test time =   9.73 sec
 ----------------------------------------------------------
 Test Failed.
-"test_transfer" end time: Dec 07 19:14 E. Africa Standard Time
-"test_transfer" time elapsed: 00:00:10
+"test_transfer" end time: Dec 07 20:41 E. Africa Standard Time
+"test_transfer" time elapsed: 00:00:09
 ----------------------------------------------------------
 
-End testing: Dec 07 19:14 E. Africa Standard Time
+End testing: Dec 07 20:41 E. Africa Standard Time
