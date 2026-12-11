@@ -158,12 +158,11 @@ static void test_recover_one_lost_authenticated_chunk(void)
         RGTP_ASSERT_OK(send_packet(tx, rx_port, &pkt));
         size_t got = 0; uint32_t index = UINT32_MAX;
         rgtp_error_t err = rgtp_pull_next(puller, delivered[1], TEST_CHUNK, &got, &index);
-        if (p == 0) RGTP_ASSERT_ERR(err, RGTP_ERR_TIMEOUT);
-        else {
+        if (p == 0) {
             RGTP_ASSERT_OK(err);
             RGTP_ASSERT(index == 1 && got == TEST_CHUNK, "FEC must return the lost chunk");
             if (index < TEST_K) seen[index] = 1;
-        }
+        } else RGTP_ASSERT_ERR(err, RGTP_ERR_TIMEOUT);
     }
     for (unsigned i = 0; i < TEST_K; i++) {
         RGTP_ASSERT(seen[i], "every chunk, including the lost one, must be delivered once");
