@@ -77,6 +77,27 @@ static int tag_equal(const uint8_t* left, const uint8_t* right, size_t len)
     return diff == 0;
 }
 
+static void* pull_alloc(rgtp_surface_t* surface, size_t size)
+{
+    if (surface->alloc.alloc) return surface->alloc.alloc(size, surface->alloc.ctx);
+    return rgtp_malloc(size);
+}
+
+static void* pull_calloc(rgtp_surface_t* surface, size_t count, size_t size)
+{
+    if (size != 0 && count > SIZE_MAX / size) return NULL;
+    void* p = pull_alloc(surface, count * size);
+    if (p) memset(p, 0, count * size);
+    return p;
+}
+
+static void pull_free(rgtp_surface_t* surface, void* ptr)
+{
+    if (!ptr) return;
+    if (surface->alloc.free) surface->alloc.free(ptr, surface->alloc.ctx);
+    else rgtp_free(ptr);
+}
+
 /* The manifest carries the chunk count but not the Merkle proof depth.  The
  * depth is deterministic: it is log2 of the next power-of-two leaf count. */
 static uint32_t proof_depth_for_chunk_count(uint32_t chunk_count)
@@ -100,6 +121,166 @@ static rgtp_error_t authenticate_pull_request(rgtp_packet_t* request,
     err = rgtp_metadata_mac(key, buffer, 40, request->pull_request.auth_tag);
     if (err != RGTP_OK) return err;
     return rgtp_serialize_packet(request, buffer, 72, out_len);
+}
+
+static rgtp_error_t pull_cache_verified_chunk(rgtp_surface_t* surface,
+                                              uint32_t index,
+                                              const uint8_t* plaintext,
+                                              size_t plaintext_len)
+{
+    if (index >= surface->chunk_count || plaintext == NULL ||
+        plaintext_len > surface->chunk_size) return RGTP_ERR_INVALID_ARG;
+    if (bitmap_test_bit(surface->recv_bitmap, index)) return RGTP_OK;
+
+    uint8_t* stored = (uint8_t*)pull_alloc(surface, plaintext_len);
+    if (!stored) return RGTP_ERR_NOMEM;
+    memcpy(stored, plaintext, plaintext_len);
+    surface->recv_chunks[index] = stored;
+    surface->recv_sizes[index] = plaintext_len;
+    bitmap_set_bit(surface->recv_bitmap, index);
+    surface->chunks_received++;
+    atomic_fetch_add(&surface->bytes_received, plaintext_len);
+    while (surface->window_base < surface->chunk_count &&
+           bitmap_test_bit(surface->recv_bitmap, surface->window_base)) {
+        surface->window_base++;
+    }
+    return RGTP_OK;
+}
+
+static rgtp_error_t pull_deliver_index(rgtp_surface_t* surface, uint32_t index,
+                                       void* buffer, size_t buf_size,
+                                       size_t* out_received, uint32_t* out_chunk_index)
+{
+    if (index >= surface->chunk_count || !bitmap_test_bit(surface->recv_bitmap, index) ||
+        bitmap_test_bit(surface->delivery_bitmap, index)) return RGTP_ERR_TIMEOUT;
+    if (surface->recv_sizes[index] > buf_size) return RGTP_ERR_INVALID_ARG;
+    memcpy(buffer, surface->recv_chunks[index], surface->recv_sizes[index]);
+    bitmap_set_bit(surface->delivery_bitmap, index);
+    *out_received = surface->recv_sizes[index];
+    if (out_chunk_index) *out_chunk_index = index;
+    return RGTP_OK;
+}
+
+static rgtp_error_t pull_deliver_pending(rgtp_surface_t* surface,
+                                         void* buffer, size_t buf_size,
+                                         size_t* out_received, uint32_t* out_chunk_index)
+{
+    for (uint32_t i = 0; i < surface->chunk_count; i++) {
+        if (bitmap_test_bit(surface->recv_bitmap, i) &&
+            !bitmap_test_bit(surface->delivery_bitmap, i)) {
+            return pull_deliver_index(surface, i, buffer, buf_size,
+                                      out_received, out_chunk_index);
+        }
+    }
+    return RGTP_ERR_TIMEOUT;
+}
+
+/* Reconstruct missing encrypted wire records for one RS block.  Recovered
+ * records are admitted only after the same AEAD and Merkle checks applied to
+ * directly received chunks. */
+static rgtp_error_t pull_recover_fec_block(rgtp_surface_t* surface, uint32_t block)
+{
+    const uint8_t parity_count = (uint8_t)(surface->fec_n - surface->fec_k);
+    if (block > UINT32_MAX / surface->fec_k) {
+        return RGTP_ERR_INVALID_ARG;
+    }
+    const uint32_t first = block * surface->fec_k;
+    if (first >= surface->chunk_count) return RGTP_ERR_INVALID_ARG;
+
+    uint8_t erasures[RGTP_RS_MAX_N];
+    uint8_t missing_positions[RGTP_RS_MAX_T];
+    uint8_t missing_count = 0;
+    uint8_t erasure_count = 0;
+    memset(erasures, 0, sizeof(erasures));
+
+    for (uint8_t pos = 0; pos < surface->fec_k; pos++) {
+        const uint32_t index = first + pos;
+        if (index < surface->chunk_count && !surface->fec_symbols[index]) {
+            if (erasure_count >= parity_count || missing_count >= RGTP_RS_MAX_T) return RGTP_OK;
+            erasures[erasure_count++] = pos;
+            missing_positions[missing_count++] = pos;
+        }
+    }
+    for (uint8_t pos = 0; pos < parity_count; pos++) {
+        const uint32_t slot = block * parity_count + pos;
+        if (slot >= surface->fec_parity_count || !surface->fec_parity[slot]) {
+            if (erasure_count >= parity_count) return RGTP_OK;
+            erasures[erasure_count++] = (uint8_t)(surface->fec_k + pos);
+        }
+    }
+    if (missing_count == 0 || erasure_count > parity_count) return RGTP_OK;
+
+    uint8_t* recovered[RGTP_RS_MAX_T] = {0};
+    for (uint8_t i = 0; i < missing_count; i++) {
+        recovered[i] = (uint8_t*)pull_calloc(surface, 1, surface->fec_symbol_size);
+        if (!recovered[i]) {
+            for (uint8_t j = 0; j < i; j++) pull_free(surface, recovered[j]);
+            return RGTP_ERR_NOMEM;
+        }
+    }
+
+    for (uint32_t byte = 0; byte < surface->fec_symbol_size; byte++) {
+        uint8_t received[RGTP_RS_MAX_N] = {0};
+        uint8_t data[RGTP_RS_MAX_N] = {0};
+        for (uint8_t pos = 0; pos < surface->fec_k; pos++) {
+            const uint32_t index = first + pos;
+            if (index < surface->chunk_count && surface->fec_symbols[index]) {
+                received[pos] = surface->fec_symbols[index][byte];
+            }
+        }
+        for (uint8_t pos = 0; pos < parity_count; pos++) {
+            received[surface->fec_k + pos] = surface->fec_parity[block * parity_count + pos]
+                                                ? surface->fec_parity[block * parity_count + pos][byte] : 0;
+        }
+        rgtp_error_t err = rgtp_rs_decode(surface->fec_k, surface->fec_n, received,
+                                          erasures, erasure_count, data);
+        if (err != RGTP_OK) {
+            for (uint8_t i = 0; i < missing_count; i++) pull_free(surface, recovered[i]);
+            return err;
+        }
+        for (uint8_t i = 0; i < missing_count; i++) recovered[i][byte] = data[missing_positions[i]];
+    }
+
+    const size_t cipher_capacity = (size_t)surface->chunk_size +
+                                   (surface->encryption_enabled ? RGTP_AEAD_TAG_BYTES : 0u);
+    const size_t proof_offset = 2u + cipher_capacity;
+    for (uint8_t i = 0; i < missing_count; i++) {
+        const uint32_t index = first + missing_positions[i];
+        const uint8_t* symbol = recovered[i];
+        const size_t ciphertext_len = ((size_t)symbol[0] << 8u) | symbol[1];
+        if (ciphertext_len > cipher_capacity ||
+            (surface->encryption_enabled && ciphertext_len < RGTP_AEAD_TAG_BYTES)) {
+            for (uint8_t j = 0; j < missing_count; j++) pull_free(surface, recovered[j]);
+            return RGTP_ERR_FEC_FAIL;
+        }
+        uint8_t* plaintext = (uint8_t*)pull_alloc(surface, ciphertext_len);
+        if (!plaintext) {
+            for (uint8_t j = 0; j < missing_count; j++) pull_free(surface, recovered[j]);
+            return RGTP_ERR_NOMEM;
+        }
+        size_t plaintext_len = 0;
+        rgtp_error_t err = surface->encryption_enabled
+            ? rgtp_decrypt_exposure_chunk(surface->key, surface->exposure_id, index,
+                                          symbol + 2u, ciphertext_len, plaintext, &plaintext_len)
+            : RGTP_OK;
+        if (!surface->encryption_enabled) {
+            memcpy(plaintext, symbol + 2u, ciphertext_len);
+            plaintext_len = ciphertext_len;
+        }
+        if (err == RGTP_OK) {
+            err = rgtp_merkle_verify(plaintext, plaintext_len, symbol + proof_offset,
+                                     surface->proof_depth, index, surface->merkle_root);
+        }
+        if (err == RGTP_OK) err = pull_cache_verified_chunk(surface, index, plaintext, plaintext_len);
+        pull_free(surface, plaintext);
+        if (err != RGTP_OK) {
+            for (uint8_t j = 0; j < missing_count; j++) pull_free(surface, recovered[j]);
+            return err == RGTP_ERR_AUTH_FAIL ? err : RGTP_ERR_FEC_FAIL;
+        }
+        atomic_fetch_add(&surface->fec_recoveries, 1u);
+    }
+    for (uint8_t i = 0; i < missing_count; i++) pull_free(surface, recovered[i]);
+    return RGTP_OK;
 }
 
 /* ── rgtp_pull_start ────────────────────────────────────────────────────── */
@@ -209,13 +390,20 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
     /* FEC is negotiated by the pull request.  A server may support FEC while
      * this puller intentionally has it disabled; do not begin requesting or
      * parsing parity packets merely because the Manifest advertises support. */
+    if (cfg->fec_enabled && (m->fec_k == 0 || m->fec_n == 0 ||
+                             m->fec_k >= m->fec_n)) {
+        rgtp_destroy_surface(s);
+        return RGTP_ERR_INVALID_ARG;
+    }
     s->fec_enabled = cfg->fec_enabled && (m->fec_n > 0 && m->fec_k > 0);
     s->fec_n       = m->fec_n;
     s->fec_k       = m->fec_k;
     if (s->fec_enabled) {
         const uint8_t parity_symbols = (uint8_t)(s->fec_n - s->fec_k);
         const uint32_t blocks = (s->chunk_count + s->fec_k - 1u) / s->fec_k;
-        const uint64_t symbol_size = 2u + (uint64_t)s->chunk_size +
+        const uint64_t cipher_capacity = (uint64_t)s->chunk_size +
+                                         (s->encryption_enabled ? RGTP_AEAD_TAG_BYTES : 0u);
+        const uint64_t symbol_size = 2u + cipher_capacity +
                                      (uint64_t)s->proof_depth * 32u;
         if (blocks > UINT32_MAX / parity_symbols || symbol_size > UINT16_MAX) {
             rgtp_destroy_surface(s);
@@ -223,12 +411,12 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
         }
         s->fec_parity_count = blocks * parity_symbols;
         s->fec_symbol_size = (uint32_t)symbol_size;
-        s->fec_parity = (uint8_t**)rgtp_calloc(s->fec_parity_count, sizeof(*s->fec_parity));
+        s->fec_parity = (uint8_t**)pull_calloc(s, s->fec_parity_count, sizeof(*s->fec_parity));
         if (!s->fec_parity) {
             rgtp_destroy_surface(s);
             return RGTP_ERR_NOMEM;
         }
-        s->fec_symbols = (uint8_t**)rgtp_calloc(s->chunk_count, sizeof(*s->fec_symbols));
+        s->fec_symbols = (uint8_t**)pull_calloc(s, s->chunk_count, sizeof(*s->fec_symbols));
         if (!s->fec_symbols) {
             rgtp_destroy_surface(s);
             return RGTP_ERR_NOMEM;
@@ -257,6 +445,12 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
 
     *out_received = 0;
     if (out_chunk_index) *out_chunk_index = UINT32_MAX;
+
+    /* A parity packet can recover several chunks at once.  Return queued,
+     * already-verified recoveries before waiting for another datagram. */
+    rgtp_error_t pending = pull_deliver_pending(surface, buffer, buf_size,
+                                                out_received, out_chunk_index);
+    if (pending != RGTP_ERR_TIMEOUT) return pending;
 
     int timeout_ms = surface->config.timeout_ms;
     if (timeout_ms <= 0) timeout_ms = 5000;
@@ -363,11 +557,13 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         const uint32_t slot = parity->block_index * parity_symbols + parity->parity_index;
         if (slot >= surface->fec_parity_count) return RGTP_ERR_INVALID_ARG;
         if (!surface->fec_parity[slot]) {
-            surface->fec_parity[slot] = (uint8_t*)rgtp_malloc(surface->fec_symbol_size);
+            surface->fec_parity[slot] = (uint8_t*)pull_alloc(surface, surface->fec_symbol_size);
             if (!surface->fec_parity[slot]) return RGTP_ERR_NOMEM;
             memcpy(surface->fec_parity[slot], parity->payload, surface->fec_symbol_size);
         }
-        return RGTP_ERR_TIMEOUT;
+        err = pull_recover_fec_block(surface, parity->block_index);
+        if (err != RGTP_OK) return err;
+        return pull_deliver_pending(surface, buffer, buf_size, out_received, out_chunk_index);
     }
 
     /* Only accept chunk data packets */
@@ -435,8 +631,17 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         }
     }
 
-    if (surface->fec_enabled && !surface->fec_symbols[chunk_index]) {
-        uint8_t* symbol = (uint8_t*)rgtp_calloc(1, surface->fec_symbol_size);
+    /* A direct late copy of a chunk reconstructed from FEC is redundant.
+     * Do not return it again merely because it was not observed by the
+     * packet-level replay window. */
+    if (bitmap_test_bit(surface->recv_bitmap, chunk_index)) {
+        rgtp_free(pt_tmp);
+        return RGTP_ERR_TIMEOUT;
+    }
+
+    if (surface->fec_enabled && !surface->fec_symbols[chunk_index] &&
+        proof != NULL && proof_depth == surface->proof_depth) {
+        uint8_t* symbol = (uint8_t*)pull_calloc(surface, 1, surface->fec_symbol_size);
         if (!symbol) {
             rgtp_free(pt_tmp);
             return RGTP_ERR_NOMEM;
@@ -445,7 +650,9 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         symbol[1] = (uint8_t)ct_len;
         memcpy(symbol + 2, ct_payload, ct_len);
         if (proof_depth == surface->proof_depth && proof != NULL) {
-            memcpy(symbol + 2u + surface->chunk_size, proof,
+            const size_t proof_offset = 2u + (size_t)surface->chunk_size +
+                                        (surface->encryption_enabled ? RGTP_AEAD_TAG_BYTES : 0u);
+            memcpy(symbol + proof_offset, proof,
                    (size_t)proof_depth * 32u);
         }
         surface->fec_symbols[chunk_index] = symbol;
@@ -458,30 +665,19 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         return RGTP_ERR_INVALID_ARG;
     }
 
-    /* ── Step 5: Copy plaintext to caller buffer ────────────────────────── */
+    /* ── Step 5: Cache verified plaintext, then return it once ─────────── */
     if (pt_len > buf_size) {
         rgtp_free(pt_tmp);
         return RGTP_ERR_INVALID_ARG;
     }
-    memcpy(buffer, pt_tmp, pt_len);
+    err = pull_cache_verified_chunk(surface, chunk_index, pt_tmp, pt_len);
     rgtp_free(pt_tmp);
+    if (err != RGTP_OK) return err;
+    err = pull_deliver_index(surface, chunk_index, buffer, buf_size,
+                             out_received, out_chunk_index);
+    if (err != RGTP_OK) return err;
 
     /* ── Step 6: Update receive state ──────────────────────────────────── */
-    if (!bitmap_test_bit(surface->recv_bitmap, chunk_index)) {
-        uint8_t* stored = (uint8_t*)rgtp_malloc(pt_len);
-        if (!stored) return RGTP_ERR_NOMEM;
-        memcpy(stored, buffer, pt_len);
-        surface->recv_chunks[chunk_index] = stored;
-        surface->recv_sizes[chunk_index] = pt_len;
-        bitmap_set_bit(surface->recv_bitmap, chunk_index);
-        surface->chunks_received++;
-        atomic_fetch_add(&surface->bytes_received, pt_len);
-    }
-
-    while (surface->window_base < surface->chunk_count &&
-           bitmap_test_bit(surface->recv_bitmap, surface->window_base)) {
-        surface->window_base++;
-    }
     uint32_t request_window = surface->config.window_size;
     if (request_window == 0) request_window = 64u;
     if (surface->window_base < surface->chunk_count &&
@@ -542,7 +738,5 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         }
     }
 
-    *out_received = pt_len;
-    if (out_chunk_index) *out_chunk_index = chunk_index;
     return RGTP_OK;
 }

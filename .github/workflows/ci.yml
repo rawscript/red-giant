@@ -12,6 +12,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  node-binding:
+    name: Node binding API and dependency audit
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: bindings/node/package-lock.json
+      - name: Install without native build scripts
+        working-directory: bindings/node
+        run: npm ci --ignore-scripts
+      - name: Audit dependency graph
+        working-directory: bindings/node
+        run: npm audit --package-lock-only --audit-level=high
+      - name: Test JavaScript API
+        working-directory: bindings/node
+        run: npm test
+
   # ── Build and test matrix ─────────────────────────────────────────────
   build-test:
     name: ${{ matrix.os }} / ${{ matrix.compiler }} / ${{ matrix.crypto }} / ${{ matrix.sanitizer }}
@@ -133,6 +153,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DRGTP_CRYPTO_BACKEND=${{ matrix.crypto }} \
             -DRGTP_BUILD_TESTS=ON \
+            -DRGTP_BUILD_EXAMPLES=ON \
             -DRGTP_ENABLE_FEC=ON \
             -DRGTP_ENABLE_SIMD=ON \
             -DRGTP_ENABLE_SATELLITE=ON \
@@ -146,6 +167,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo `
             -DRGTP_CRYPTO_BACKEND=openssl `
             -DRGTP_BUILD_TESTS=ON `
+            -DRGTP_BUILD_EXAMPLES=ON `
             -DRGTP_ENABLE_FEC=ON `
             -DRGTP_ENABLE_SIMD=ON `
             -DRGTP_ENABLE_SATELLITE=ON `

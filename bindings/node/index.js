@@ -10,6 +10,8 @@
  */
 
 const { Readable } = require('stream');
+const { EventEmitter } = require('events');
+const fs = require('fs');
 
 // ── Load native addon ─────────────────────────────────────────────────────
 
@@ -317,6 +319,108 @@ async function pullNext(surface, bufSize = 65536) {
     });
 }
 
+/* ── High-level file helpers ───────────────────────────────────────────── */
+
+/**
+ * EventEmitter facade for serving one file.  Construction is intentionally
+ * lazy: native sockets are opened only when exposeFile() is called, making
+ * configuration validation deterministic and keeping close() idempotent.
+ */
+class Session extends EventEmitter {
+    constructor(options = {}) {
+        super();
+        this.options = { ...options };
+        this.socket = null;
+        this.surface = null;
+    }
+
+    async exposeFile(path, options = {}) {
+        let data;
+        try {
+            data = await fs.promises.readFile(path);
+        } catch (err) {
+            throw new RgtpError(-2, `Cannot read '${path}': ${err.message}`);
+        }
+        this.socket = await createSocket({ ...this.options, ...options });
+        this.surface = await expose(this.socket, data, { ...this.options, ...options });
+        this.emit('ready', this.surface.exposureId());
+        return this.surface;
+    }
+
+    async waitComplete(pollMs = 25) {
+        if (!this.surface) throw new RgtpError(-2, 'No exposure has been created');
+        while (this.surface.progress() < 1) {
+            await this.surface.poll(this.options.timeoutMs ?? 100);
+            await new Promise(resolve => setTimeout(resolve, pollMs));
+        }
+        return this.getStats();
+    }
+
+    async getStats() {
+        if (!this.surface) throw new RgtpError(-2, 'No exposure has been created');
+        return this.surface.getStats();
+    }
+
+    close() {
+        if (this.surface) { this.surface.close(); this.surface = null; }
+        if (this.socket) { this.socket.close(); this.socket = null; }
+    }
+}
+
+/** EventEmitter facade for pulling one exposure to a file. */
+class Client extends EventEmitter {
+    constructor(options = {}) {
+        super();
+        this.options = { ...options };
+        this.socket = null;
+        this.surface = null;
+    }
+
+    async pullToFile(host, port, destination, exposureId = this.options.exposureId) {
+        if (!exposureId) throw new RgtpError(-2, 'exposureId is required to pull a file');
+        this.socket = await createSocket(this.options);
+        this.surface = await pullStart(this.socket, { host, port }, exposureId, this.options);
+        const parts = [];
+        while (this.surface.progress() < 1) {
+            const { data, chunkIndex } = await pullNext(this.surface);
+            parts[chunkIndex] = data;
+            this.emit('chunk', { chunkIndex, bytes: data.length });
+        }
+        await fs.promises.writeFile(destination, Buffer.concat(parts));
+        this.emit('complete', destination);
+        return destination;
+    }
+
+    async getStats() {
+        if (!this.surface) throw new RgtpError(-2, 'No pull has been started');
+        return this.surface.getStats();
+    }
+
+    close() {
+        if (this.surface) { this.surface.close(); this.surface = null; }
+        if (this.socket) { this.socket.close(); this.socket = null; }
+    }
+}
+
+async function sendFile(path, options = {}) {
+    const session = new Session(options);
+    try {
+        return await session.exposeFile(path);
+    } catch (err) {
+        session.close();
+        throw err;
+    }
+}
+
+async function receiveFile(host, port, destination, options = {}) {
+    const client = new Client(options);
+    try {
+        return await client.pullToFile(host, port, destination);
+    } finally {
+        client.close();
+    }
+}
+
 // ── Utility ───────────────────────────────────────────────────────────────
 
 /**
@@ -372,6 +476,8 @@ module.exports = {
 
     // Surface
     RgtpSurface,
+    Session,
+    Client,
 
     // Exposer
     expose,
@@ -379,6 +485,8 @@ module.exports = {
     // Puller
     pullStart,
     pullNext,
+    sendFile,
+    receiveFile,
 
     // Utility
     formatBytes,

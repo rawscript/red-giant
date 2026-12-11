@@ -47,6 +47,9 @@
   "dependencies": {
     "node-gyp": "^12.4.0"
   },
+  "overrides": {
+    "tar": "8.0.2"
+  },
   "devDependencies": {
     "node-addon-api": "^8.0.0"
   },

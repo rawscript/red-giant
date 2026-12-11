@@ -207,7 +207,12 @@ rgtp_error_t rgtp_expose(rgtp_socket_t*       sock,
         const uint8_t fec_n = cfg->fec_n ? cfg->fec_n : 255u;
         const uint8_t parity_symbols = (uint8_t)(fec_n - fec_k);
         const uint32_t blocks = (chunk_count + fec_k - 1u) / fec_k;
-        const uint64_t symbol_size = 2u + (uint64_t)chunk_size +
+        /* A data symbol carries the encrypted chunk, not the plaintext
+         * chunk.  Reserving only chunk_size here corrupts the tail of every
+         * full encrypted chunk when its Merkle proof is appended. */
+        const uint64_t cipher_capacity = (uint64_t)chunk_size +
+                                         (encryption_enabled ? RGTP_AEAD_TAG_BYTES : 0u);
+        const uint64_t symbol_size = 2u + cipher_capacity +
                                      (uint64_t)s->proof_depth * RGTP_MERKLE_HASH_BYTES;
         if (blocks > UINT32_MAX / parity_symbols || symbol_size > UINT16_MAX) {
             err = RGTP_ERR_INVALID_ARG;
@@ -232,8 +237,8 @@ rgtp_error_t rgtp_expose(rgtp_socket_t*       sock,
                     if (byte == 0) symbols[symbol] = (uint8_t)(s->chunk_sizes[index] >> 8);
                     else if (byte == 1) symbols[symbol] = (uint8_t)s->chunk_sizes[index];
                     else if (byte < 2u + s->chunk_sizes[index]) symbols[symbol] = s->chunks[index][byte - 2u];
-                    else if (byte >= 2u + chunk_size && s->merkle_proofs[index]) {
-                        symbols[symbol] = s->merkle_proofs[index][byte - 2u - chunk_size];
+                    else if (byte >= 2u + cipher_capacity && s->merkle_proofs[index]) {
+                        symbols[symbol] = s->merkle_proofs[index][byte - 2u - cipher_capacity];
                     }
                 }
                 err = rgtp_rs_encode(fec_k, fec_n, symbols, parity);

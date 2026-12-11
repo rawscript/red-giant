@@ -27,6 +27,7 @@ rgtp_add_test_exec(test_replay     unit/test_replay.c)
 rgtp_add_test_exec(test_surface    unit/test_surface.c)
 rgtp_add_test_exec(test_wire       unit/test_wire.c)
 rgtp_add_test_exec(test_adapters   unit/test_adapters.c)
+rgtp_add_test_exec(test_puller_fec_recovery unit/test_puller_fec_recovery.c)
 
 if(RGTP_ENABLE_RAW_ETHERNET AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     rgtp_add_test_exec(test_raweth unit/test_raweth.c)

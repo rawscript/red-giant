@@ -163,6 +163,7 @@ set(RGTP_SOURCES
     src/transport/rgtp_ratelimit.c
     src/transport/rgtp_priority.c
     src/transport/rgtp_nat.c
+    src/transport/rgtp_rendezvous.c
     src/transport/rgtp_streaming.c
     src/transport/rgtp_embedded.c
     src/wire/rgtp_packet.c

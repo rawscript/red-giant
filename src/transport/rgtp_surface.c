@@ -138,6 +138,10 @@ void rgtp_destroy_surface(rgtp_surface_t* surface)
         surface_free_ptr(surface, surface->recv_bitmap);
         surface->recv_bitmap = NULL;
     }
+    if (surface->delivery_bitmap) {
+        surface_free_ptr(surface, surface->delivery_bitmap);
+        surface->delivery_bitmap = NULL;
+    }
 
     /* Free the surface struct itself */
     rgtp_allocator_t alloc = surface->alloc;
@@ -340,6 +344,9 @@ rgtp_surface_t* rgtp_surface_alloc_puller(const rgtp_config_t* cfg,
     uint32_t bitmap_bytes = (chunk_count + 7u) / 8u;
     s->recv_bitmap = (uint8_t*)surface_calloc(s, bitmap_bytes, 1);
     if (!s->recv_bitmap) goto fail;
+
+    s->delivery_bitmap = (uint8_t*)surface_calloc(s, bitmap_bytes, 1);
+    if (!s->delivery_bitmap) goto fail;
 
     /* Initialise anti-replay window and flow control */
     rgtp_replay_window_init(&s->replay);

@@ -376,6 +376,21 @@ rgtp_error_t  rgtp_socket_create(const rgtp_config_t* cfg,
 rgtp_error_t  rgtp_socket_get_port(const rgtp_socket_t* sock,
                                     uint16_t*            out_port);
 
+/**
+ * Register this socket at an authenticated rendezvous service and obtain the
+ * most recently registered peer for @p room_id.  Both peers must use the same
+ * 16-byte room ID and 32-byte manifest authentication key.  This operation
+ * only exchanges UDP endpoints; transfer data still uses normal direct RGTP.
+ * Callers may retry until a peer has registered.
+ */
+rgtp_error_t  rgtp_rendezvous_register(rgtp_socket_t*                  sock,
+                                        const struct sockaddr_storage* rendezvous_server,
+                                        const uint8_t                    room_id[16],
+                                        uint8_t                           role,
+                                        const uint8_t                    manifest_auth_key[32],
+                                        int                               timeout_ms,
+                                        struct sockaddr_storage*         out_peer);
+
 /** @brief Destroy a socket and release all associated resources. */
 void          rgtp_socket_destroy(rgtp_socket_t* sock);
 

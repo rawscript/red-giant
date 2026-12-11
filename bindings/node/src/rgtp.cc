@@ -137,6 +137,25 @@ static void parse_config(napi_env env, napi_value opts, rgtp_config_t* cfg)
         cfg->satellite_mode = b;
 }
 
+/* Keep key bytes in the async work item, never in a V8 Buffer pointer.  The
+ * worker may run after JavaScript releases its last reference to that Buffer. */
+static bool parse_key(napi_env env, napi_value opts, const char* name,
+                      uint8_t storage[RGTP_AEAD_KEY_BYTES], const uint8_t** out)
+{
+    napi_value value;
+    *out = nullptr;
+    if (!get_prop(env, opts, name, &value)) return true;
+    bool is_buffer = false;
+    if (napi_is_buffer(env, value, &is_buffer) != napi_ok || !is_buffer) return false;
+    void* data = nullptr;
+    size_t len = 0;
+    if (napi_get_buffer_info(env, value, &data, &len) != napi_ok ||
+        len != RGTP_AEAD_KEY_BYTES) return false;
+    memcpy(storage, data, RGTP_AEAD_KEY_BYTES);
+    *out = storage;
+    return true;
+}
+
 /* ── Async work: init(cb) ───────────────────────────────────────────────── */
 
 struct InitWork {
@@ -396,6 +415,9 @@ struct ExposeWork {
     void* data;
     size_t len;
     rgtp_config_t cfg;
+    uint8_t aead_key[RGTP_AEAD_KEY_BYTES];
+    uint8_t manifest_auth_key[RGTP_AEAD_KEY_BYTES];
+    bool config_valid;
     rgtp_surface_t* surface;
     rgtp_error_t err;
 };
@@ -403,7 +425,8 @@ struct ExposeWork {
 static void exec_expose(napi_env env, void* data) {
     (void)env;
     ExposeWork* w = (ExposeWork*)data;
-    w->err = (w->sock_box && w->sock_box->sock)
+    w->err = !w->config_valid ? RGTP_ERR_INVALID_ARG :
+             (w->sock_box && w->sock_box->sock)
              ? rgtp_expose(w->sock_box->sock, w->data, w->len, &w->cfg, &w->surface)
              : RGTP_ERR_INVALID_ARG;
 }
@@ -442,6 +465,9 @@ static napi_value js_expose(napi_env env, napi_callback_info info) {
     napi_get_buffer_info(env, args[1], &w->data, &w->len);
     napi_create_reference(env, args[1], 1, &w->data_ref);
     parse_config(env, args[2], &w->cfg);
+    w->config_valid = parse_key(env, args[2], "aeadKey", w->aead_key, &w->cfg.aead_key) &&
+                      parse_key(env, args[2], "manifestAuthKey", w->manifest_auth_key,
+                                &w->cfg.manifest_auth_key);
     napi_create_reference(env, args[3], 1, &w->cb_ref);
     napi_value res_name;
     napi_create_string_utf8(env, "rgtp.expose", NAPI_AUTO_LENGTH, &res_name);
@@ -505,6 +531,9 @@ struct PullStartWork {
     uint16_t port;
     uint8_t exposure_id[16];
     rgtp_config_t cfg;
+    uint8_t aead_key[RGTP_AEAD_KEY_BYTES];
+    uint8_t manifest_auth_key[RGTP_AEAD_KEY_BYTES];
+    bool config_valid;
     rgtp_surface_t* surface;
     rgtp_error_t err;
     bool resolve_failed;
@@ -513,7 +542,7 @@ struct PullStartWork {
 static void exec_pull_start(napi_env env, void* data) {
     (void)env;
     PullStartWork* w = (PullStartWork*)data;
-    if (!w->sock_box || !w->sock_box->sock) {
+    if (!w->config_valid || !w->sock_box || !w->sock_box->sock) {
         w->err = RGTP_ERR_INVALID_ARG;
         return;
     }
@@ -581,6 +610,9 @@ static napi_value js_pull_start(napi_env env, napi_callback_info info) {
     napi_get_buffer_info(env, args[3], &id_ptr, &id_len);
     if (id_ptr && id_len >= 16) memcpy(w->exposure_id, id_ptr, 16);
     parse_config(env, args[4], &w->cfg);
+    w->config_valid = parse_key(env, args[4], "aeadKey", w->aead_key, &w->cfg.aead_key) &&
+                      parse_key(env, args[4], "manifestAuthKey", w->manifest_auth_key,
+                                &w->cfg.manifest_auth_key);
     napi_create_reference(env, args[5], 1, &w->cb_ref);
 
     napi_value res_name;

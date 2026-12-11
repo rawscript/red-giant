@@ -67,6 +67,7 @@ struct rgtp_surface_s {
     uint8_t**        recv_chunks;         /* received plaintext chunks */
     size_t*          recv_sizes;
     uint8_t*         recv_bitmap;         /* bit i = chunk i received */
+    uint8_t*         delivery_bitmap;     /* bit i = chunk i returned to caller */
     uint32_t         chunks_received;
     uint32_t         delivery_cursor;     /* next verified plaintext chunk to deliver */
 
