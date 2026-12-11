@@ -247,6 +247,7 @@ static rgtp_error_t pull_recover_fec_block(rgtp_surface_t* surface, uint32_t blo
     for (uint8_t i = 0; i < missing_count; i++) {
         const uint32_t index = first + missing_positions[i];
         const uint8_t* symbol = recovered[i];
+        const bool was_received = bitmap_test_bit(surface->recv_bitmap, index);
         const size_t ciphertext_len = ((size_t)symbol[0] << 8u) | symbol[1];
         if (ciphertext_len > cipher_capacity ||
             (surface->encryption_enabled && ciphertext_len < RGTP_AEAD_TAG_BYTES)) {
@@ -277,7 +278,12 @@ static rgtp_error_t pull_recover_fec_block(rgtp_surface_t* surface, uint32_t blo
             for (uint8_t j = 0; j < missing_count; j++) pull_free(surface, recovered[j]);
             return err == RGTP_ERR_AUTH_FAIL ? err : RGTP_ERR_FEC_FAIL;
         }
-        atomic_fetch_add(&surface->fec_recoveries, 1u);
+        /* Keep the authenticated reconstructed record.  Subsequent parity
+         * packets for this block must see it as present, otherwise they would
+         * decode and count the same recovery again. */
+        surface->fec_symbols[index] = recovered[i];
+        recovered[i] = NULL;
+        if (!was_received) atomic_fetch_add(&surface->fec_recoveries, 1u);
     }
     for (uint8_t i = 0; i < missing_count; i++) pull_free(surface, recovered[i]);
     return RGTP_OK;
