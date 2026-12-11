@@ -45,7 +45,7 @@
     "node": ">=20.17.0"
   },
   "dependencies": {
-    "node-gyp": "^12.4.0"
+    "node-gyp": "^13.1.0"
   },
   "overrides": {
     "tar": "8.0.2"
