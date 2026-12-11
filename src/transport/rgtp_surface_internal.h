@@ -68,6 +68,7 @@ struct rgtp_surface_s {
     size_t*          recv_sizes;
     uint8_t*         recv_bitmap;         /* bit i = chunk i received */
     uint32_t         chunks_received;
+    uint32_t         delivery_cursor;     /* next verified plaintext chunk to deliver */
 
     /* ── Sliding window (puller) ────────────────────────────────────────── */
     uint32_t         window_base;         /* first unreceived chunk */
@@ -86,6 +87,7 @@ struct rgtp_surface_s {
     uint8_t          fec_k;
     uint8_t          fec_n;
     uint8_t**        fec_parity;          /* parity chunks (exposer) */
+    uint8_t**        fec_symbols;         /* encoded data symbols (puller) */
     uint32_t         fec_parity_count;
     uint32_t         fec_symbol_size;
 

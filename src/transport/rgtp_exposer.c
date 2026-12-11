@@ -487,13 +487,17 @@ rgtp_error_t rgtp_poll(rgtp_surface_t* surface, int timeout_ms)
         }
     }
 
+    /* Parity belongs to an RS block, not to every overlapping pull window.
+     * Emitting it for each small window multiplies traffic and can overflow
+     * receiver queues before the data symbols are consumed.  Deliver the
+     * block once when its first data symbol is requested; later windows keep
+     * their normal data-only behaviour. */
     if (surface->fec_enabled &&
-        (pkt.pull_request.flags & RGTP_PULL_FLAG_FEC_ENABLED) != 0) {
+        (pkt.pull_request.flags & RGTP_PULL_FLAG_FEC_ENABLED) != 0 &&
+        start_chunk % surface->fec_k == 0u) {
         const uint8_t parity_symbols = (uint8_t)(surface->fec_n - surface->fec_k);
         const uint32_t first_block = start_chunk / surface->fec_k;
-        const uint32_t last_chunk = start_chunk + window_size - 1u;
-        const uint32_t last_block = (last_chunk < start_chunk ? UINT32_MAX : last_chunk) /
-                                    surface->fec_k;
+        const uint32_t last_block = first_block;
         for (uint32_t block = first_block; block <= last_block; block++) {
             if (block > UINT32_MAX / parity_symbols) break;
             for (uint8_t parity_index = 0; parity_index < parity_symbols; parity_index++) {

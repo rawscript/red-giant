@@ -114,6 +114,13 @@ void rgtp_destroy_surface(rgtp_surface_t* surface)
         surface_free_ptr(surface, surface->fec_parity);
         surface->fec_parity = NULL;
     }
+    if (surface->fec_symbols) {
+        for (uint32_t i = 0; i < surface->chunk_count; i++) {
+            surface_free_ptr(surface, surface->fec_symbols[i]);
+        }
+        surface_free_ptr(surface, surface->fec_symbols);
+        surface->fec_symbols = NULL;
+    }
 
     /* Free puller receive buffers */
     if (surface->recv_chunks) {

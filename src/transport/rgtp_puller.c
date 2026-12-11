@@ -228,6 +228,11 @@ rgtp_error_t rgtp_pull_start(rgtp_socket_t*                sock,
             rgtp_destroy_surface(s);
             return RGTP_ERR_NOMEM;
         }
+        s->fec_symbols = (uint8_t**)rgtp_calloc(s->chunk_count, sizeof(*s->fec_symbols));
+        if (!s->fec_symbols) {
+            rgtp_destroy_surface(s);
+            return RGTP_ERR_NOMEM;
+        }
     }
     s->state       = RGTP_SURFACE_ACTIVE;
 
@@ -430,7 +435,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
         }
     }
 
-    if (surface->fec_enabled && !surface->recv_chunks[chunk_index]) {
+    if (surface->fec_enabled && !surface->fec_symbols[chunk_index]) {
         uint8_t* symbol = (uint8_t*)rgtp_calloc(1, surface->fec_symbol_size);
         if (!symbol) {
             rgtp_free(pt_tmp);
@@ -443,8 +448,7 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
             memcpy(symbol + 2u + surface->chunk_size, proof,
                    (size_t)proof_depth * 32u);
         }
-        surface->recv_chunks[chunk_index] = symbol;
-        surface->recv_sizes[chunk_index] = surface->fec_symbol_size;
+        surface->fec_symbols[chunk_index] = symbol;
     }
 
     rgtp_replay_result_t replay = rgtp_replay_check_and_set(&surface->replay,
@@ -464,6 +468,11 @@ rgtp_error_t rgtp_pull_next(rgtp_surface_t* surface,
 
     /* ── Step 6: Update receive state ──────────────────────────────────── */
     if (!bitmap_test_bit(surface->recv_bitmap, chunk_index)) {
+        uint8_t* stored = (uint8_t*)rgtp_malloc(pt_len);
+        if (!stored) return RGTP_ERR_NOMEM;
+        memcpy(stored, buffer, pt_len);
+        surface->recv_chunks[chunk_index] = stored;
+        surface->recv_sizes[chunk_index] = pt_len;
         bitmap_set_bit(surface->recv_bitmap, chunk_index);
         surface->chunks_received++;
         atomic_fetch_add(&surface->bytes_received, pt_len);
