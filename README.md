@@ -6,7 +6,7 @@
 
 RGTP is an experimental, receiver-driven UDP chunk transport. It exposes an
 immutable dataset, authenticates pull requests and manifests with caller-managed
-keys, encrypts chunks when required, and verifies delivered plaintext with
+keys, encrypts chunks when required, and verifies delivered original bytes with
 AEAD and Merkle proofs.
 
 > Current status: encrypted direct-UDP transfer, Merkle verification, and
@@ -627,7 +627,7 @@ target_link_libraries(my_app PRIVATE rgtp::rgtp)
 RGTP's security model:
 
 - **Confidentiality** — AEAD encryption (ChaCha20-Poly1305-IETF or AES-256-GCM) applied per-chunk at expose time.
-- **Integrity** — AEAD authentication tag verified before any plaintext is delivered. Merkle proof optionally verifies each chunk against the tree root.
+- **Integrity** — AEAD authentication tag verified before any original bytes are delivered. Merkle proof optionally verifies each chunk against the tree root.
 - **Replay protection** — 256-bit sliding anti-replay window per puller session.
 - **Key material** — zeroized with `sodium_memzero` / `OPENSSL_cleanse` before `free`. Never transmitted over the wire.
 - **DoS mitigation** — per-source token-bucket rate limiter (1,000 req/s per Exposure). Bounded per-surface data structures prevent unbounded memory growth.

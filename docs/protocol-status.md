@@ -10,8 +10,8 @@ guarantee or production certification.
   `aead_key`; plaintext requires an explicit `RGTP_ENCRYPTION_DISABLED`.
 - A separate 32-byte `manifest_auth_key` for pull-request, NAK, manifest, and
   rendezvous authentication. Neither key is sent in RGTP packets.
-- Per-chunk AEAD verification and Merkle-proof verification before plaintext is
-  returned to the application.
+- Per-chunk AEAD verification and Merkle-proof verification before the original
+  bytes are returned to the application.
 - Optional systematic Reed-Solomon FEC. The exposer creates parity over the
   authenticated wire records; the puller reconstructs missing records, then
   applies the same AEAD and Merkle checks before delivery.
