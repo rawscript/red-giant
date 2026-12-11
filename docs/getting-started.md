@@ -30,7 +30,7 @@ Optional:
 ```bash
 cmake -B build \
   -DRGTP_CRYPTO_BACKEND=libsodium \   # or: openssl
-  -DRGTP_ENABLE_FEC=OFF \
+  -DRGTP_ENABLE_FEC=ON \
   -DRGTP_ENABLE_SATELLITE=ON \
   -DRGTP_ENABLE_RAW_ETHERNET=OFF \
   -DRGTP_ENABLE_IOURING=OFF \
@@ -87,7 +87,7 @@ cmake --build build --target analyze
 | Option | Default | Description |
 |--------|---------|-------------|
 | `RGTP_CRYPTO_BACKEND` | `libsodium` | Crypto backend: `libsodium` or `openssl` |
-| `RGTP_ENABLE_FEC` | `OFF` | Build Reed-Solomon primitives; transfer FEC is unavailable |
+| `RGTP_ENABLE_FEC` | `OFF` | Enable Reed-Solomon parity generation and authenticated puller recovery |
 | `RGTP_ENABLE_RAW_ETHERNET` | `OFF` | Enable `AF_PACKET` raw Ethernet mode |
 | `RGTP_ENABLE_IOURING` | `OFF` | Enable io_uring I/O backend (Linux 5.1+) |
 | `RGTP_ENABLE_SIMD` | `ON` | Enable SSE4.2/AVX2/NEON acceleration |
@@ -135,6 +135,9 @@ rgtp_config_t cfg = {
     .merkle_proofs = true,
     .port         = 9000,
     .timeout_ms   = -1,         // block indefinitely in rgtp_poll
+    .encryption_mode = RGTP_ENCRYPTION_REQUIRED,
+    .aead_key = transfer_key,          // 32 bytes from a secret provider
+    .manifest_auth_key = manifest_key, // separate 32-byte key
 };
 
 rgtp_socket_t *sock = NULL;
@@ -152,7 +155,7 @@ if (err != RGTP_OK) { /* handle */ }
 // Print the exposure ID so pullers can connect
 uint8_t id[16];
 rgtp_get_exposure_id(surface, id);
-// distribute `id` and the encryption key out-of-band to pullers
+// distribute `id`, transfer_key, and manifest_key through a secure channel
 
 // 3. Serve pull requests until done
 while (/* running */) {
@@ -175,6 +178,9 @@ rgtp_socket_destroy(sock);
 rgtp_config_t cfg = {
     .window_size  = 64,
     .timeout_ms   = 30000,
+    .encryption_mode = RGTP_ENCRYPTION_REQUIRED,
+    .aead_key = transfer_key,          // same 32-byte key as the exposer
+    .manifest_auth_key = manifest_key, // same separate 32-byte key
 };
 
 rgtp_socket_t *sock = NULL;

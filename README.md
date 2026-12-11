@@ -1,14 +1,19 @@
 # Red Giant Transport Protocol (RGTP)
-[[ NOTE THE KEYS in ROOT are tests KEYS ]]
-
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![C17](https://img.shields.io/badge/language-C17-blue)](#)
 [![CMake 3.20+](https://img.shields.io/badge/build-CMake%203.20%2B-green)](#building)
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20ARM-lightgrey)](#platform-support)
 
-RGTP is an experimental UDP chunk transport with Merkle verification. Protocol version 2 supports encrypted transfers using caller-managed out-of-band keys and explicitly selected plaintext transfers for constrained deployments such as satellite links.
+RGTP is an experimental, receiver-driven UDP chunk transport. It exposes an
+immutable dataset, authenticates pull requests and manifests with caller-managed
+keys, encrypts chunks when required, and verifies delivered plaintext with
+AEAD and Merkle proofs.
 
-> Production status: the core UDP transfer path is under active hardening. FEC transfer integration, middleware, bindings, HTTP/3 proxying, OpenTelemetry export, and mission-critical satellite operations are not production-ready. Raw Ethernet is intentionally Linux-only (AF_PACKET); Windows/Npcap is not a supported transport.
+> Current status: encrypted direct-UDP transfer, Merkle verification, and
+> Reed-Solomon loss recovery are implemented and covered by the repository's
+> automated test matrix. Relay and rendezvous are opt-in example services, not
+> automatic NAT traversal. This is **not** a production certification: run the
+> real-network and load test plan for each deployment before relying on it.
 
 ---
 
@@ -33,8 +38,8 @@ RGTP is an experimental UDP chunk transport with Merkle verification. Protocol v
 | ChaCha20-Poly1305-IETF / AES-256-GCM AEAD | ✅ Complete |
 | CSPRNG Exposure IDs | ✅ Complete |
 | BLAKE2b-256 / SHA-256 Merkle tree + proofs | ✅ Complete |
-| Reed-Solomon FEC over GF(2^8) with SIMD | ✅ Complete |
-| Adaptive FEC strength (loss-rate driven) | ✅ Complete |
+| Reed-Solomon FEC over GF(2^8), authenticated recovery | ✅ Implemented |
+| Adaptive FEC strength (loss-rate driven) | ⚠️ Configuration/telemetry only; validate for the deployment |
 | Wire protocol — 8 packet types, big-endian | ✅ Complete |
 | Non-allocating packet parser state machine | ✅ Complete |
 | AIMD congestion control + RTT EWMA | ✅ Complete |
@@ -47,7 +52,7 @@ RGTP is an experimental UDP chunk transport with Merkle verification. Protocol v
 | IOCP backend (Windows) | ✅ Complete |
 | AF_PACKET raw Ethernet + TSN 802.1Q | ✅ Complete |
 | Priority scheduling (levels 0–7) + jitter buffer | ✅ Complete |
-| NAT discovery helper (STUN); application-provided rendezvous/relay required | ⚠️ Partial |
+| Direct UDP, authenticated rendezvous helper, provider-neutral relay example | ⚠️ Opt-in; no automatic NAT traversal |
 | Embedded memory profile (arena allocator) | ✅ Complete |
 | Prometheus metrics registry | ✅ Complete |
 | OpenTelemetry span emission | ✅ Complete |
@@ -64,16 +69,12 @@ RGTP is an experimental UDP chunk transport with Merkle verification. Protocol v
 | Contact window scheduling | ✅ Complete |
 | Store-and-forward buffer | ✅ Complete |
 | Link budget calculations | ✅ Complete |
-| Node.js N-API binding (Promise + Readable stream) | ✅ Complete |
-| Go CGo binding (context.Context-aware) | ✅ Complete |
-| Python C extension binding (asyncio) | ✅ Complete |
-| Unit test suite (55 tests) | ✅ Complete |
-| Integration + fuzz + regression tests | ✅ Complete |
-| Property-based tests (12 properties) | ✅ Complete |
-| Binding test suites (Node.js, Go, Python) | ✅ Complete |
-| CI/CD matrix (Linux, macOS, Windows, ARM) | ✅ Complete |
-| Benchmark suite | ✅ Complete |
-| Conan + vcpkg packaging | ✅ Complete |
+| Node.js JavaScript API and dependency audit | ✅ CI-covered |
+| Go/Python bindings and package publication | ⚠️ Validate before use |
+| Unit, integration, property, regression, and fuzz tests | ✅ CI-covered |
+| CI matrix (Linux, macOS, Windows, ARM) | ✅ Configured; inspect the latest run |
+| Credible cross-implementation benchmarks | ❌ Not yet published |
+| Conan/vcpkg publication | ⚠️ Validate package availability before use |
 
 ---
 
@@ -128,7 +129,7 @@ See [docs/architecture.md](docs/architecture.md) for full Mermaid diagrams cover
 ```bash
 cmake -B build \
   -DRGTP_CRYPTO_BACKEND=libsodium \
-  -DRGTP_ENABLE_FEC=OFF \
+  -DRGTP_ENABLE_FEC=ON \
   -DRGTP_BUILD_TESTS=ON \
   -DRGTP_BUILD_EXAMPLES=ON
 cmake --build build --parallel
@@ -161,7 +162,7 @@ cmake -B build-armhf \
 | Option | Default | Description |
 |--------|---------|-------------|
 | `RGTP_CRYPTO_BACKEND` | `libsodium` | `libsodium` or `openssl` |
-| `RGTP_ENABLE_FEC` | `OFF` | Reed-Solomon primitives only; transfer FEC is unavailable |
+| `RGTP_ENABLE_FEC` | `OFF` | Enable Reed-Solomon parity generation and authenticated puller recovery |
 | `RGTP_ENABLE_RAW_ETHERNET` | `OFF` | AF_PACKET raw Ethernet mode |
 | `RGTP_ENABLE_IOURING` | `OFF` | io_uring backend (Linux 5.1+) |
 | `RGTP_ENABLE_SIMD` | `ON` | SSE4.2 / AVX2 / NEON acceleration |
@@ -286,7 +287,17 @@ rgtp_cleanup();
 
 rgtp_init();
 
-rgtp_config_t cfg = { .window_size = 64, .timeout_ms = 30000 };
+uint8_t transfer_key[32];
+uint8_t manifest_auth_key[32];
+load_keys_from_secret_store(transfer_key, manifest_auth_key);
+
+rgtp_config_t cfg = {
+    .window_size = 64,
+    .timeout_ms = 30000,
+    .encryption_mode = RGTP_ENCRYPTION_REQUIRED,
+    .aead_key = transfer_key,
+    .manifest_auth_key = manifest_auth_key,
+};
 rgtp_socket_t  *sock    = NULL;
 rgtp_surface_t *surface = NULL;
 
@@ -560,17 +571,18 @@ cd bindings/go    && go test ./...
 cd bindings/python && python -m pytest tests/ -v
 ```
 
-### Test Coverage
+### What automated tests establish
 
-| Suite | Tests | Coverage Target |
-|-------|-------|----------------|
-| Unit tests | 55 | Greater than or equal to 90 percent line |
-| Integration tests | 9 transfer + impairment + version + error recovery | Greater than or equal to 90 percent line |
-| Property-based tests | 12 properties with 1000-10000 iterations | All 12 properties |
-| Fuzz targets | parser, Merkle verifier, FEC decoder, pull handler | Continuous |
-| Regression tests | 1 per cataloged bug | All 24 bugs |
-| Binding tests | Node.js 35, Go 30, Python 50+ | Greater than or equal to 80 percent line |
-| Satellite tests | 6 comprehensive satellite feature tests | Greater than or equal to 85 percent line |
+CI builds the C library and examples on Linux, macOS, Windows, and ARM cross
+targets; runs CTest, selected fuzz targets, raw-Ethernet coverage on Linux,
+and the Node.js API/dependency-audit job. The FEC regression test deliberately
+loses an authenticated chunk, reconstructs it from parity, verifies it, and
+ensures later parity packets do not deliver or count it again.
+
+Automated tests do not establish WAN goodput, NAT/firewall compatibility,
+mobile backgrounding behaviour, or a capacity limit. Use
+[docs/real-network-load-testing.md](docs/real-network-load-testing.md) for
+release evidence in your environment.
 
 ---
 
@@ -604,6 +616,9 @@ target_link_libraries(my_app PRIVATE rgtp::rgtp)
 | [docs/getting-started.md](docs/getting-started.md) | Build instructions and API quick-start for C, Go, Node.js, Python |
 | [docs/architecture.md](docs/architecture.md) | Mermaid diagrams: layered architecture, state machines, data flows |
 | [docs/protocol-spec.md](docs/protocol-spec.md) | Wire format, packet types, crypto design, FEC, flow control |
+| [docs/protocol-status.md](docs/protocol-status.md) | Implemented scope, operational boundaries, and release evidence |
+| [docs/relay.md](docs/relay.md) | Provider-neutral relay and authenticated rendezvous examples |
+| [docs/real-network-load-testing.md](docs/real-network-load-testing.md) | Live-network and load-test procedure |
 
 ---
 

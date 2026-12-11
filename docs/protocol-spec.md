@@ -2,7 +2,7 @@
 
 **Version:** 2
 **Status:** Draft  
-**Date:** May 26, 2026
+**Implementation snapshot:** December 2026
 
 ---
 
@@ -16,7 +16,10 @@ The Red Giant Transport Protocol (RGTP) is a stateless, receiver-driven, chunk-b
 - **Receiver-driven** — pullers control the data rate by issuing pull requests. The exposer never pushes unsolicited data.
 - **Optional encryption** — encrypted mode uses an out-of-band 32-byte key; plaintext mode is explicitly selected by the application.
 - **Merkle integrity** — a Merkle tree over plaintext chunk hashes enables per-chunk integrity verification after decryption.
-- **FEC status** — Reed-Solomon primitives exist but are not integrated into transfer recovery.
+- **FEC recovery** — when enabled at build and exposure time, the exposer
+  protects authenticated wire records with systematic Reed-Solomon parity. A
+  puller reconstructs missing records and verifies AEAD and Merkle proof
+  before returning plaintext.
 - **ABI stability** — all public structs are opaque handles; callers never embed or `sizeof` internal types.
 
 ### 1.2 Terminology
@@ -294,6 +297,10 @@ Default: `n=255, k=223` (~14% overhead). Configurable per-Exposure via `rgtp_con
 
 ### 5.3 Adaptive FEC Strength
 
+The wire and telemetry support loss reporting. Treat adaptive-parameter
+behaviour as deployment-specific until it has been validated on the intended
+network; do not use this description as a performance guarantee.
+
 The puller reports its measured packet loss rate in each Rate_Report packet. The exposer adjusts the parity ratio:
 
 ```
@@ -368,7 +375,7 @@ Enabled with `RGTP_ENABLE_RAW_ETHERNET=ON`. Uses `AF_PACKET` / `SOCK_DGRAM` boun
 - IEEE 802.1Q VLAN tag and PCP for TSN traffic class scheduling
 - `sendmmsg`-based batch transmission
 
-On Windows, WinPcap or Npcap is required.
+Raw Ethernet is Linux-only; Windows/Npcap is not a supported RGTP transport.
 
 ---
 
@@ -383,12 +390,13 @@ On Windows, WinPcap or Npcap is required.
 
 ## 9. NAT Traversal
 
-The core library includes a STUN address-discovery helper and puller keepalive
-packets.  The public file-transfer examples currently require the exposer to
-be reachable on UDP: they do not provide rendezvous signaling, automated hole
-punching, or a TURN relay client.  Deployments behind NAT or client-isolated
-networks must use a publicly reachable exposer or an application-provided,
-authenticated relay until those features are integrated into the public API.
+Direct UDP remains the normal path. The public API includes
+`rgtp_rendezvous_register()` and the repository provides authenticated
+`udp_rendezvous` and provider-neutral `udp_relay` examples. They exchange
+endpoints or forward opaque UDP traffic respectively; neither automatically
+punches NATs nor replaces TURN or a production identity/control plane.
+Deployments behind NAT or client-isolated networks must still provide a
+reachable endpoint or deliberately deploy the authenticated relay.
 
 ---
 
