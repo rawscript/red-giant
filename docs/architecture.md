@@ -306,7 +306,7 @@ flowchart TD
 
     CREATE --> Q1{raw_ethernet?}
     Q1 -->|"Yes + Linux"| RAWETH["AF_PACKET SOCK_DGRAM\nEtherType 0x88B5\n802.1Q VLAN + PCP TSN"]
-    Q1 -->|"Yes + Windows"| WINPCAP["WinPcap / Npcap\nor RGTP_ERR_NOT_SUPPORTED"]
+    Q1 -->|"Yes + Windows"| WINPCAP["RGTP_ERR_NOT_SUPPORTED\n(raw Ethernet is Linux-only)"]
     Q1 -->|No| Q2{Platform?}
 
     Q2 -->|"Linux kernel ≥ 5.1\n+ RGTP_ENABLE_IOURING"| IOURING["io_uring\nSQ depth ≥ 256\nFixed buffer registration"]

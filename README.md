@@ -167,10 +167,10 @@ cmake -B build-armhf \
 | `RGTP_ENABLE_IOURING` | `OFF` | io_uring backend (Linux 5.1+) |
 | `RGTP_ENABLE_SIMD` | `ON` | SSE4.2 / AVX2 / NEON acceleration |
 | `RGTP_ENABLE_SATELLITE` | `OFF` | Experimental satellite support; not for mission operations |
-| `RGTP_BUILD_TESTS` | `OFF` | Build and register tests with CTest |
-| `RGTP_BUILD_EXAMPLES` | `OFF` | Build example programs |
+| `RGTP_BUILD_TESTS` | `ON` | Build and register tests with CTest |
+| `RGTP_BUILD_EXAMPLES` | `ON` | Build example programs |
 | `RGTP_BUILD_BINDINGS` | `OFF` | Build language bindings |
-| `RGTP_MEMORY_PROFILE` | `FULL` | `FULL`, `EMBEDDED`, or `MINIMAL` |
+| `RGTP_MEMORY_PROFILE` | `desktop` | `desktop` or `embedded` |
 
 ---
 

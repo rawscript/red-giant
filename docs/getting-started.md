@@ -29,7 +29,7 @@ Optional:
 
 ```bash
 cmake -B build \
-  -DRGTP_CRYPTO_BACKEND=libsodium \   # or: openssl
+  -DRGTP_CRYPTO_BACKEND=libsodium \
   -DRGTP_ENABLE_FEC=ON \
   -DRGTP_ENABLE_SATELLITE=ON \
   -DRGTP_ENABLE_RAW_ETHERNET=OFF \
@@ -92,10 +92,10 @@ cmake --build build --target analyze
 | `RGTP_ENABLE_IOURING` | `OFF` | Enable io_uring I/O backend (Linux 5.1+) |
 | `RGTP_ENABLE_SIMD` | `ON` | Enable SSE4.2/AVX2/NEON acceleration |
 | `RGTP_ENABLE_SATELLITE` | `OFF` | Experimental satellite module; not for mission operations |
-| `RGTP_BUILD_TESTS` | `OFF` | Build and register tests with CTest |
-| `RGTP_BUILD_EXAMPLES` | `OFF` | Build example programs |
+| `RGTP_BUILD_TESTS` | `ON` | Build and register tests with CTest |
+| `RGTP_BUILD_EXAMPLES` | `ON` | Build example programs |
 | `RGTP_BUILD_BINDINGS` | `OFF` | Build language bindings |
-| `RGTP_MEMORY_PROFILE` | `FULL` | Memory profile: `FULL`, `EMBEDDED`, or `MINIMAL` |
+| `RGTP_MEMORY_PROFILE` | `desktop` | Memory profile: `desktop` or `embedded` |
 
 ---
 
@@ -124,6 +124,10 @@ rgtp_cleanup();
 
 ```c
 #include <rgtp/rgtp.h>
+
+uint8_t transfer_key[32];
+uint8_t manifest_key[32];
+load_keys_from_secret_store(transfer_key, manifest_key);
 
 // 1. Create a socket
 rgtp_config_t cfg = {
@@ -173,6 +177,10 @@ rgtp_socket_destroy(sock);
 ```c
 #include <rgtp/rgtp.h>
 #include <string.h>
+
+uint8_t transfer_key[32];
+uint8_t manifest_key[32];
+load_keys_from_secret_store(transfer_key, manifest_key);
 
 // 1. Create a socket
 rgtp_config_t cfg = {
