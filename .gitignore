@@ -19,3 +19,4 @@ build-verify/
 build-run/
 build-satellite/
 .tools/
+live-test-results/

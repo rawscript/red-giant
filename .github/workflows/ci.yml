@@ -12,6 +12,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  live-test-harness:
+    name: Live-test harness validation
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Bash syntax
+        run: bash -n tools/live-network-matrix.sh
+      - name: Validate help path
+        run: bash tools/live-network-matrix.sh --help
+
   node-binding:
     name: Node binding API and dependency audit
     runs-on: ubuntu-22.04

@@ -54,9 +54,26 @@ goodput, CPU, RSS, packet loss, and the `iperf3` ceiling.
 
 ## Exercise concurrency and loss
 
-Run 4, then 16, then 64 authorised pullers against the same exposure. Give
-each a distinct output path and collect exit code, elapsed time, digest, CPU,
-and RSS. A run passes only when every output digest matches.
+Run 4, then 16, then 64 authorised pullers against the same exposure. The
+repository includes a puller-host runner that assigns unique output paths,
+collects exit codes and elapsed time, SHA-256 verifies every output, and emits
+a tab-separated report:
+
+```sh
+bash tools/live-network-matrix.sh \
+  --bin-dir build \
+  --server EXPOSER_IP:9000 \
+  --exposure EXPOSURE_ID \
+  --aead aead.key --manifest manifest.key \
+  --expected-sha INPUT_SHA256 \
+  --concurrency 4 \
+  --output-dir live-test-results/lan-4
+```
+
+Repeat with `--concurrency 16` and `--concurrency 64`; keep each resulting
+`summary.tsv`, `run-summary.txt`, and per-puller log. A run passes only when
+every output digest matches. Run the script on each puller device separately
+for the laptop, Termux phone, and public-network cases.
 
 On an isolated Linux test interface, introduce controlled impairment:
 
