@@ -144,7 +144,13 @@ jobs:
       - name: Install dependencies (macOS)
         if: startsWith(matrix.os, 'macos')
         run: |
-          brew install cmake ninja libsodium openssl@3 cppcheck
+          # GitHub's macOS images already include CMake and Ninja.  Avoid a
+          # blanket `brew install`: it upgrades unrelated formulae, which can
+          # trigger lengthy source builds and fail on runner-owned symlinks.
+          cmake --version
+          ninja --version
+          brew list --versions libsodium >/dev/null 2>&1 || brew install libsodium
+          brew list --versions openssl@3 >/dev/null 2>&1 || brew install openssl@3
 
       - name: Install dependencies (Windows)
         if: matrix.os == 'windows-2022'
